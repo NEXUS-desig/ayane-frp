@@ -1,0 +1,640 @@
+<!doctype html>
+{# 绫音FRP 官网首页 — 结构参考 ChmlFrp：问候式产品预览 + 实时统计 + 场景 + 特性 + 三步 + 会员 + FAQ + CTA。
+   内容与视觉沿用绫音FRP 自己的纸白/深青品牌，不使用他人的渐变、紫色或图片素材。 #}
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<script>
+/* 主题引导：样式应用前设置 data-theme，避免闪色；优先本地选择，否则跟随系统 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('cf-theme'); } catch (e) {}
+  if (t !== 'dark' && t !== 'light') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#0b161a' : '#f7f9f8');
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>绫音FRP：在浏览器里管理 frp 内网穿透</title>
+<meta name="description" content="绫音FRP 是基于开源 frp 的内网穿透面板：在网页上创建 TCP、UDP、HTTP、HTTPS 隧道，自动生成 frpc.toml，下载客户端即可启动。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="绫音FRP：在浏览器里管理 frp 内网穿透">
+<meta property="og:description" content="基于开源 frp 的内网穿透面板：面板上建隧道，自动生成 frpc.toml，下载客户端即可启动。">
+<meta property="og:image" content="{{ url_for('static', filename='img/logo-mark.png') }}">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#f7f9f8">
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f7f9f8;
+  --surface: #edf2f0;
+  --ink: #0b353a;
+  --muted: #476a6e;
+  --faint: #6f8b8e;
+  --accent: #0a666b;
+  --accent-hover: #084f54;
+  --accent-soft: #dceceb;
+  --accent-ink: #ffffff;
+  --mock-bg: #ffffff;
+  --mock-side: #f4f8f7;
+  --mock-note: #f1f8f7;
+  --line: rgba(11, 53, 58, .13);
+  --line-soft: rgba(11, 53, 58, .07);
+  --dark: #07383d;
+  --dark-ink: #e9f3f2;
+  --radius: 10px;
+  --wrap: 1160px;
+  --font: "Reddit Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b161a;
+  --surface: #13272b;
+  --ink: #d3e2e4;
+  --muted: #93b0b5;
+  --faint: #7a9aa0;
+  --accent: #56b3bd;
+  --accent-hover: #6cc3cb;
+  --accent-soft: #17383d;
+  --accent-ink: #04252a;
+  --line: rgba(211, 226, 228, .15);
+  --line-soft: rgba(211, 226, 228, .08);
+  --dark: #061114;
+  --dark-ink: #e9f3f2;
+  --mock-bg: #0f2024;
+  --mock-side: #122a2f;
+  --mock-note: #123036;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 16px/1.7 var(--font); -webkit-font-smoothing: antialiased;
+  padding-bottom: 52px;
+}
+a { color: inherit; text-decoration: none; }
+img { max-width: 100%; }
+.wrap { width: min(var(--wrap), 100% - 48px); margin: 0 auto; }
+.mono { font-family: var(--mono); }
+
+/* ---- nav ---- */
+.site-nav {
+  position: sticky; top: 0; z-index: 40;
+  background: color-mix(in oklab, var(--paper) 92%, transparent);
+  border-bottom: 1px solid var(--line-soft);
+  backdrop-filter: blur(10px);
+}
+.nav-inner { height: 68px; display: flex; align-items: center; gap: 28px; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; font-size: 15.5px; letter-spacing: -.01em; }
+.brand img { width: 26px; height: 26px; border-radius: 7px; }
+.nav-links { display: flex; gap: 26px; margin-left: 12px; }
+.nav-links a { font-size: 14px; color: var(--muted); transition: color .15s; }
+.nav-links a:hover { color: var(--ink); }
+.nav-actions { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.nav-actions .signin { font-size: 14px; color: var(--muted); }
+.nav-actions .signin:hover { color: var(--ink); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 18px; border-radius: 8px; border: 1px solid transparent;
+  font: 500 14px/1 var(--font); cursor: pointer; transition: background .15s, border-color .15s, transform .12s;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-outline { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn-outline:hover { border-color: var(--muted); }
+.btn-ghost { background: transparent; color: var(--muted); }
+.btn-ghost:hover { color: var(--ink); }
+.btn-sm { height: 34px; padding: 0 14px; font-size: 13px; }
+
+/* ===== 主题切换 ===== */
+html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+  transition: background-color .16s ease, color .16s ease, border-color .16s ease,
+              box-shadow .16s ease, fill .16s ease, stroke .16s ease, opacity .16s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+    transition: none !important;
+  }
+}
+.theme-toggle {
+  width: 36px; height: 36px; display: grid; place-items: center; flex: none;
+  border: 1px solid var(--line); border-radius: 8px; background: transparent;
+  color: var(--muted); cursor: pointer; transition: color .15s, border-color .15s;
+}
+.theme-toggle:hover { color: var(--ink); border-color: var(--muted); }
+.theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-toggle svg { width: 17px; height: 17px; }
+.theme-toggle .tt-moon { display: none; }
+[data-theme="dark"] .theme-toggle .tt-sun { display: none; }
+[data-theme="dark"] .theme-toggle .tt-moon { display: block; }
+
+/* ---- hero ---- */
+.hero { position: relative; overflow: hidden; padding: 76px 0 64px; }
+.hero::before {
+  content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(circle, rgba(10, 102, 107, .22) 1px, transparent 1.4px);
+  background-size: 26px 26px; opacity: .35;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+  pointer-events: none;
+}
+.hero-inner { position: relative; text-align: center; }
+.pill {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--paper);
+  font: 500 12px/1 var(--mono); color: var(--muted); letter-spacing: .01em;
+}
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.hero h1 {
+  margin: 26px 0 0; font-size: clamp(42px, 7.2vw, 82px); font-weight: 500;
+  line-height: 1.02; letter-spacing: -.045em;
+}
+.hero h1 .sep { color: var(--faint); font-weight: 400; margin: 0 .12em; }
+.lede { max-width: 620px; margin: 20px auto 0; font-size: 17px; line-height: 1.75; color: var(--muted); }
+.hero-actions { display: flex; justify-content: center; gap: 12px; margin-top: 30px; }
+.hero-actions .btn { height: 44px; padding: 0 22px; font-size: 14.5px; }
+
+/* ---- panel preview ---- */
+.panel-mock {
+  width: min(940px, 100% - 8px); margin: 52px auto 0;
+  background: var(--mock-bg); border: 1px solid var(--line); border-radius: 14px;
+  overflow: hidden; text-align: left;
+  box-shadow: 0 30px 60px -36px rgba(7, 56, 61, .35);
+  animation: rise .7s cubic-bezier(.2,.7,.2,1) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .panel-mock { animation: none; } html { scroll-behavior: auto; } }
+.pm { display: grid; grid-template-columns: 196px 1fr; min-height: 330px; }
+.pm-side { background: var(--mock-side); border-right: 1px solid var(--line-soft); padding: 14px 12px; }
+.pm-brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; padding: 4px 8px 14px; }
+.pm-brand img { width: 18px; height: 18px; border-radius: 5px; }
+.pm-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 9px; border-radius: 7px; font-size: 12.5px; color: var(--muted); }
+.pm-item.on { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+.pm-item i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
+.pm-main { padding: 16px 18px 18px; min-width: 0; }
+.pm-greet { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 10px; }
+.pm-avatar { width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; }
+.pm-greet b { display: block; font-size: 13px; font-weight: 600; }
+.pm-greet small { display: block; margin-top: 2px; font-size: 11px; color: var(--faint); }
+.pm-cta { margin-left: auto; height: 28px; padding: 0 11px; border-radius: 7px; background: var(--accent); color: var(--accent-ink); font-size: 11px; display: inline-flex; align-items: center; flex: none; }
+.pm-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.pm-tile { border: 1px solid var(--line-soft); border-radius: 9px; padding: 10px 11px; }
+.pm-tile span { display: block; font-size: 10.5px; color: var(--faint); }
+.pm-tile b { display: block; margin-top: 7px; font: 600 19px/1 var(--font); letter-spacing: -.02em; }
+.pm-bottom { display: grid; grid-template-columns: 1fr 208px; gap: 10px; margin-top: 12px; }
+.pm-chart { border: 1px solid var(--line-soft); border-radius: 9px; padding: 11px 12px; min-width: 0; }
+.pm-chart-h { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+.pm-chart-h em { font-style: normal; font-size: 10.5px; color: var(--faint); }
+.pm-svg { display: block; width: 100%; height: 92px; margin-top: 8px; }
+.pm-rail { display: grid; gap: 10px; }
+.pm-note { border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent); background: var(--mock-note); border-radius: 9px; padding: 10px 11px; font-size: 10.5px; line-height: 1.7; color: var(--muted); }
+.pm-note b { display: block; color: var(--accent); margin-bottom: 3px; font-size: 11px; }
+.pm-faq { border: 1px solid var(--line-soft); border-radius: 9px; padding: 10px 11px; font-size: 10.5px; color: var(--faint); line-height: 2; }
+
+/* ---- stats ---- */
+.stats-band { border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--surface); padding: 34px 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; text-align: center; }
+.stats b { display: block; font-size: clamp(28px, 4vw, 40px); font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stats span { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+/* ---- sections ---- */
+.section { padding: 92px 0; }
+.section.alt { background: var(--surface); }
+.sec-head { max-width: 640px; margin: 0 auto 44px; text-align: center; }
+.sec-head h2 { margin: 0; font-size: clamp(28px, 4vw, 38px); font-weight: 500; line-height: 1.2; letter-spacing: -.03em; }
+.sec-head p { margin: 14px 0 0; font-size: 15.5px; color: var(--muted); }
+
+/* use cases */
+.uses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.use { display: flex; gap: 14px; align-items: flex-start; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); transition: transform .18s ease, border-color .18s; }
+.use:hover { transform: translateY(-2px); border-color: color-mix(in oklab, var(--accent) 35%, var(--line)); }
+.use-ico { width: 36px; height: 36px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+.use h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.use p { margin: 5px 0 0; font-size: 13px; line-height: 1.65; color: var(--muted); }
+
+/* features */
+.features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.feature { padding: 26px 26px 28px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface); }
+.feature-ico { width: 34px; height: 34px; border-radius: 8px; background: var(--paper); border: 1px solid var(--line); color: var(--accent); display: grid; place-items: center; }
+.feature h3 { margin: 14px 0 0; font-size: 16px; font-weight: 600; }
+.feature p { margin: 7px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+
+/* steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.step { position: relative; padding: 26px 24px 24px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.step-n { font: 500 12px/1 var(--mono); color: var(--accent); }
+.step h3 { margin: 14px 0 0; font-size: 17px; font-weight: 600; }
+.step p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.7; color: var(--muted); }
+.step a { display: inline-block; margin-top: 14px; font-size: 13px; color: var(--accent); }
+.step a:hover { text-decoration: underline; }
+
+/* tiers */
+.tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.tier { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 22px; display: flex; flex-direction: column; }
+.tier.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.tier h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.tier .price { margin: 12px 0 0; font-size: 34px; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.tier .price small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
+.tier ul { list-style: none; padding: 0; margin: 18px 0 22px; display: grid; gap: 9px; }
+.tier li { font-size: 13.5px; color: var(--muted); padding-left: 18px; position: relative; }
+.tier li::before { content: ""; position: absolute; left: 0; top: .55em; width: 8px; height: 8px; border-radius: 2px; background: var(--accent-soft); border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent); }
+.tier .btn { margin-top: auto; width: 100%; }
+.tier-note { margin-top: 20px; text-align: center; font-size: 12.5px; color: var(--faint); }
+
+/* faq */
+.faq { max-width: 760px; margin: 0 auto; border-top: 1px solid var(--line); }
+.faq details { border-bottom: 1px solid var(--line); }
+.faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; padding: 18px 2px; font-size: 15px; font-weight: 500; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; color: var(--faint); font-weight: 400; }
+.faq details[open] summary::after { content: "−"; }
+.faq details p { margin: 0 0 18px; font-size: 14px; line-height: 1.75; color: var(--muted); max-width: 640px; }
+
+/* cta */
+.cta-band { background: var(--dark); color: var(--dark-ink); padding: 72px 0; text-align: center; }
+.cta-band h2 { margin: 0; font-size: clamp(26px, 4vw, 36px); font-weight: 500; letter-spacing: -.03em; }
+.cta-band p { margin: 12px 0 26px; color: color-mix(in oklab, var(--dark-ink) 72%, transparent); font-size: 15px; }
+.cta-band .btn-primary { background: var(--dark-ink); color: var(--dark); }
+.cta-band .btn-primary:hover { background: #fff; }
+.cta-band .btn-ghost { color: var(--dark-ink); }
+.cta-band .btn-ghost:hover { color: #fff; }
+
+/* footer */
+.site-footer { background: var(--paper); padding: 56px 0 40px; border-top: 1px solid var(--line-soft); }
+.footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 32px; }
+.footer-brand { display: flex; align-items: center; gap: 9px; font-weight: 600; }
+.footer-brand img { width: 24px; height: 24px; border-radius: 6px; }
+.footer-tag { margin: 12px 0 0; font-size: 13px; color: var(--muted); max-width: 260px; line-height: 1.7; }
+.footer-col h4 { margin: 0 0 12px; font-size: 12.5px; font-weight: 600; color: var(--faint); }
+.footer-col a { display: block; padding: 4px 0; font-size: 13.5px; color: var(--muted); }
+.footer-col a:hover { color: var(--ink); }
+.footer-base { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line-soft); display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--faint); }
+
+.legal-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap;
+  padding: 10px 16px; font-size: 12px;
+  background: color-mix(in oklab, var(--dark) 94%, transparent); color: #c9dcdd;
+  backdrop-filter: blur(8px); border-top: 1px solid rgba(255,255,255,.08);
+}
+.legal-bar a { color: #c9dcdd; }
+.legal-bar a:hover { color: #fff; text-decoration: underline; }
+
+/* responsive */
+@media (max-width: 960px) {
+  .uses, .features, .steps { grid-template-columns: repeat(2, 1fr); }
+  .footer-grid { grid-template-columns: 1.5fr 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .nav-links { display: none; }
+  .pm { grid-template-columns: 1fr; }
+  .pm-side { display: none; }
+  .pm-bottom { grid-template-columns: 1fr; }
+  .pm-rail { display: none; }
+  .pm-tiles { grid-template-columns: repeat(2, 1fr); }
+  .uses, .features, .steps { grid-template-columns: 1fr; }
+  .section { padding: 64px 0; }
+  .hero { padding: 52px 0 40px; }
+  .stats { gap: 12px; }
+  .footer-grid { grid-template-columns: 1fr 1fr; }
+  .footer-brand { grid-column: 1 / -1; }
+  body { padding-bottom: 88px; }
+  .hero-actions { flex-direction: column; align-items: center; }
+  .hero-actions .btn { width: min(320px, 100%); }
+}
+</style>
+</head>
+<body>
+
+<header class="site-nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
+      <span>绫音FRP</span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="#uses">场景</a>
+      <a href="#features">功能</a>
+      <a href="#steps">开始</a>
+      <a href="#membership">会员</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
+        <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+        <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
+      </button>
+      <a class="signin" href="/login">登录</a>
+      <a class="btn btn-primary btn-sm" href="/login">进入面板</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap hero-inner">
+      <span class="pill"><i></i>绫音FRP Panel · 基于开源 frp 构建</span>
+      <h1>绫音FRP<span class="sep">|</span>内网穿透</h1>
+      <p class="lede">在浏览器里创建隧道，把家里或公司内网的服务映射到公网。支持 TCP、UDP、HTTP、HTTPS，配置自动生成，下载客户端即可启动。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/login">进入管理面板</a>
+        <a class="btn btn-outline" href="/docs">查看使用文档</a>
+      </div>
+
+      <div class="panel-mock" aria-hidden="true">
+        <div class="pm">
+          <div class="pm-side">
+            <div class="pm-brand"><img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">绫音FRP</div>
+            <div class="pm-item on"><i></i>控制台</div>
+            <div class="pm-item"><i></i>隧道列表</div>
+            <div class="pm-item"><i></i>节点管理</div>
+            <div class="pm-item"><i></i>积分商城</div>
+            <div class="pm-item"><i></i>个人中心</div>
+          </div>
+          <div class="pm-main">
+            <div class="pm-greet">
+              <span class="pm-avatar">云</span>
+              <div><b>早上好，demo</b><small>在线节点 12 · 客户端连接 37</small></div>
+              <span class="pm-cta">创建隧道</span>
+            </div>
+            <div class="pm-tiles">
+              <div class="pm-tile"><span>我的隧道</span><b>6</b></div>
+              <div class="pm-tile"><span>我的积分</span><b>1,280</b></div>
+              <div class="pm-tile"><span>今日上传</span><b>86 MB</b></div>
+              <div class="pm-tile"><span>今日下载</span><b>412 MB</b></div>
+            </div>
+            <div class="pm-bottom">
+              <div class="pm-chart">
+                <div class="pm-chart-h"><span>流量统计</span><em>24 小时</em></div>
+                <svg class="pm-svg" viewBox="0 0 520 92" preserveAspectRatio="none" aria-hidden="true">
+                  <g stroke="color-mix(in oklab, var(--ink) 10%, transparent)" stroke-width="1">
+                    <line x1="0" y1="22" x2="520" y2="22"/><line x1="0" y1="46" x2="520" y2="46"/><line x1="0" y1="70" x2="520" y2="70"/>
+                  </g>
+                  <path d="M0 76 C40 70 62 44 96 46 S150 30 186 36 S244 62 280 54 S340 24 378 30 S440 52 476 40 S510 30 520 28" fill="none" stroke="var(--accent)" stroke-width="2"/>
+                  <path d="M0 84 C46 82 70 66 104 68 S160 56 196 60 S250 74 286 70 S346 52 384 56 S444 68 480 62 S512 56 520 55" fill="none" stroke="color-mix(in oklab, var(--accent) 40%, transparent)" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="pm-rail">
+                <div class="pm-note"><b>提示</b>节点状态以心跳为准，30 秒无心跳判为离线。</div>
+                <div class="pm-faq">常见问题<br>如何创建隧道？<br>客户端在哪里下载？</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stats-band" aria-label="服务规模">
+    <div class="wrap stats">
+      <div><b>{{ "{:,}".format(user_count|default(0)|int) }}</b><span>注册用户</span></div>
+      <div><b>{{ "{:,}".format(tunnel_count|default(0)|int) }}</b><span>创建的隧道</span></div>
+      <div><b>{{ "{:,}".format(node_count|default(0)|int) }}</b><span>接入节点</span></div>
+    </div>
+  </section>
+
+  <section class="section" id="uses">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>把内网服务带到公网</h2>
+        <p>不需要公网 IP，也不用改路由器。只要本地能访问，绫音FRP 就能把它映射出去。</p>
+      </div>
+      <div class="uses">
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.2 2 2.2 12 0 14M10 3c-2.2 2-2.2 12 0 14" stroke-linecap="round"/></svg></span>
+          <div><h3>个人建站</h3><p>把家里的 NAS、开发机或树莓派上的网站发布到公网，绑定自己的域名。</p></div>
+        </div>
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="4" width="15" height="10" rx="1.5"/><path d="M7 17h6M10 14v3" stroke-linecap="round"/></svg></span>
+          <div><h3>远程桌面</h3><p>在公司或外出时连接家里的 Windows 远程桌面，不必暴露在公网。</p></div>
+        </div>
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 7h6M8 11h4" stroke-linecap="round"/></svg></span>
+          <div><h3>游戏联机</h3><p>和朋友联机自建 Minecraft、泰拉瑞亚等服务端，无需公网 IP。</p></div>
+        </div>
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M3 8h14M8 8v9" stroke-linecap="round"/></svg></span>
+          <div><h3>NAS 访问</h3><p>在外网访问群晖、威联通的文件与相册，传输走自己的节点。</p></div>
+        </div>
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="m6 8 2.5 2L6 12M10.5 12H14" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div><h3>SSH 运维</h3><p>把内网服务器的 SSH 映射到指定端口，用密钥或密码安全登录。</p></div>
+        </div>
+        <div class="use">
+          <span class="use-ico"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 15V9m4 6V5m4 10v-4m4 4V7" stroke-linecap="round"/></svg></span>
+          <div><h3>远程运维</h3><p>数据库、监控面板、内部 API，统一走一条加密隧道管理。</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>面板里能做的事</h2>
+        <p>从建隧道到看流量，都在网页里完成；客户端只负责启动连接。</p>
+      </div>
+      <div class="features">
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 4 3 10l4 6M13 4l4 6-4 6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <h3>四种隧道协议</h3>
+          <p>TCP、UDP、HTTP、HTTPS 都能建，远程端口可自动分配，也可绑定自定义域名。</p>
+        </div>
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg></span>
+          <h3>节点网络</h3>
+          <p>捐赠节点经管理员审核后接入，节点在线状态、今日流量、客户端数实时可见。</p>
+        </div>
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3l6 2.5v4.2c0 3.5-2.4 6.2-6 7.3-3.6-1.1-6-3.8-6-7.3V5.5L10 3Z"/><path d="m7.5 10 1.8 1.8 3.4-3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <h3>账号与安全</h3>
+          <p>登录验证码、限流、风险控制、实名认证与邮箱验证码，按需开启。</p>
+        </div>
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2" stroke-linecap="round"/></svg></span>
+          <h3>积分与会员</h3>
+          <p>每日签到、兑换码、会员等级权益；限速、隧道数、节点数按等级生效。</p>
+        </div>
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M6 17h8M10 13.5V17" stroke-linecap="round"/></svg></span>
+          <h3>桌面启动器</h3>
+          <p>Windows 客户端登录后即可看到隧道卡片，一键启动、停止，自动下载 frpc。</p>
+        </div>
+        <div class="feature">
+          <span class="feature-ico"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 5 3 10l3 5M14 5l3 5-3 5M11.5 4l-3 12" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <h3>开放接口</h3>
+          <p>隧道、节点、积分均有 JSON 接口，文档公开，方便接入自己的自动化流程。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="steps">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>三步把服务发出去</h2>
+        <p>注册账号、建一条隧道、启动客户端，通常几分钟内完成。</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <span class="step-n">01</span>
+          <h3>注册并登录</h3>
+          <p>用邮箱注册面板账号，登录后进入控制台。需要实名的部署会先引导完成认证。</p>
+          <a href="/login">进入面板 →</a>
+        </div>
+        <div class="step">
+          <span class="step-n">02</span>
+          <h3>创建隧道</h3>
+          <p>选择节点与协议，填写本地 IP 和端口。远程端口留空会自动分配，也可以绑定自己的域名。</p>
+          <a href="/docs">查看建隧道说明 →</a>
+        </div>
+        <div class="step">
+          <span class="step-n">03</span>
+          <h3>启动客户端</h3>
+          <p>下载面板生成的 frpc 配置或桌面客户端，启动后回到面板确认隧道在线。</p>
+          <a href="/docs">安装客户端 →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="membership">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>会员等级</h2>
+        <p>用签到和兑换码积累积分，兑换会员权益。等级越高，限速、隧道与节点额度越大。</p>
+      </div>
+      {% if levels|default([]) %}
+      <div class="tiers">
+        {% for lv in levels %}
+        <div class="tier{% if loop.index == 2 %} featured{% endif %}">
+          <h3>{{ lv.level_name }}</h3>
+          <p class="price">{{ "{:,}".format(lv.points_required|int) }}<small>积分</small></p>
+          <ul>
+            <li>{{ lv.speed_limit|int }} Mbps 限速</li>
+            <li>{{ lv.tunnel_limit|int }} 条隧道</li>
+            <li>{{ lv.node_limit|int }} 个节点</li>
+            {% if lv.domain_limit %}<li>{{ lv.domain_limit|int }} 个域名</li>{% endif %}
+            {% if lv.ssl_limit %}<li>{{ lv.ssl_limit|int }} 个证书</li>{% endif %}
+          </ul>
+          <a class="btn {% if loop.index == 2 %}btn-primary{% else %}btn-outline{% endif %}" href="/login">积分兑换</a>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="tier-note">积分可通过每日签到、兑换码与活动获得；具体额度以面板内实际显示为准。</p>
+      {% else %}
+      <div class="tiers">
+        <div class="tier">
+          <h3>免费使用</h3>
+          <p class="price">0<small>积分</small></p>
+          <ul><li>基础限速</li><li>创建隧道</li><li>节点接入</li></ul>
+          <a class="btn btn-primary" href="/login">立即注册</a>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>常见问题</h2>
+        <p>没找到答案？可以查看文档或联系管理员。</p>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>绫音FRP 是免费的吗？</summary>
+          <p>面板与基础隧道功能免费使用。部分节点、带宽或会员额度由管理员配置，具体以面板内显示为准。</p>
+        </details>
+        <details>
+          <summary>支持哪些协议和系统？</summary>
+          <p>隧道支持 TCP、UDP、HTTP、HTTPS。面板在浏览器里使用；客户端提供 Windows 启动器，也支持直接用 frpc 配置文件在 Linux、macOS 上运行。</p>
+        </details>
+        <details>
+          <summary>需要公网 IP 吗？</summary>
+          <p>不需要。只要你的设备和接入节点之间网络可达，节点负责把远程端口暴露到公网。</p>
+        </details>
+        <details>
+          <summary>节点显示离线怎么办？</summary>
+          <p>节点每 10 秒上报心跳，30 秒无心跳判为离线。先等待一轮自动刷新；仍离线可联系管理员确认节点服务状态。</p>
+        </details>
+        <details>
+          <summary>数据安全吗？</summary>
+          <p>面板使用会话保护、限流与上传校验；隧道支持 frp 自带的加密与认证。请勿将服务用于违法违规用途。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band">
+    <div class="wrap">
+      <h2>把第一条隧道建起来</h2>
+      <p>注册账号，选择一个节点，几分钟内就能从公网访问你的服务。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="/login">免费注册 / 登录</a>
+        <a class="btn btn-ghost" href="/docs">先看文档</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <div class="footer-brand">
+          <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
+          <span>绫音FRP</span>
+        </div>
+        <p class="footer-tag">基于开源 frp 构建的内网穿透面板：在浏览器里管理隧道、节点与会员。</p>
+      </div>
+      <div class="footer-col">
+        <h4>产品</h4>
+        <a href="/login">管理面板</a>
+        <a href="/docs">使用文档</a>
+        <a href="/api-docs">API 文档</a>
+      </div>
+      <div class="footer-col">
+        <h4>法律</h4>
+        <a href="/terms">服务条款</a>
+        <a href="/privacy">隐私政策</a>
+        <a href="/content-policy">内容策略</a>
+      </div>
+      <div class="footer-col">
+        <h4>帮助</h4>
+        <a href="/contact">联系方式</a>
+        <a href="/open-source">开源组件</a>
+        <a href="/docs">常见问题</a>
+      </div>
+    </div>
+    <div class="footer-base">
+      <span>© 2026 绫音FRP · 基于开源 frp 构建</span>
+      <span>请遵守当地法律法规，勿用于违法违规用途</span>
+    </div>
+  </div>
+</footer>
+
+<div class="legal-bar" role="contentinfo">
+  <span>© 2026 绫音FRP</span>
+  <a href="/terms">服务条款</a>
+  <a href="/privacy">隐私政策</a>
+  <a href="/content-policy">内容策略</a>
+  <a href="/contact">联系方式</a>
+  <a href="/open-source">开源组件</a>
+  <a href="/api-docs">API 文档</a>
+</div>
+
+<script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
+</body>
+</html>

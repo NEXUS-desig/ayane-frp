@@ -1,0 +1,69 @@
+# dead/abandoned subsystems
+server/
+server-py/
+webpanel/app_old.py
+webpanel/app/routes/
+webpanel/app/models/
+webpanel/app/services/panel_manager.py
+webpanel/app/utils/
+webpanel/test_app.py
+webpanel/app/logs/
+node_modules/
+
+# binaries / archives
+*.exe
+*.zip
+服务端/frps
+
+# runtime data / secrets
+webpanel/frp_panel.db
+webpanel/frp_panel.db-*
+webpanel/backups/
+webpanel/data/
+webpanel/.venv/
+webpanel/.env
+webpanel/.env.*
+!webpanel/.env.example
+webpanel/.env.lock
+*.log
+https证书/
+*.pem
+*.key
+
+# local configs that may hold tokens
+frps.toml
+frpc.toml
+frps_node.toml
+frps_node.ini
+cloudfrp节点捐赠/*.ini
+cloudfrp节点捐赠/*.toml
+服务端/*.toml
+服务端/*.ini
+客户端/*.toml
+客户端/*.ini
+客户端/SmartPort-*.ini
+
+# heavy / generated static files (keep only referenced asset)
+webpanel/app/static/bin/
+webpanel/app/static/client/*.exe
+webpanel/app/static/uploads/
+webpanel/app/static/.taste-skill/
+webpanel/app/static/assets/*
+!webpanel/app/static/assets/icons/
+webpanel/app/static/assets/icons/*
+!webpanel/app/static/assets/icons/ui-panel-left-close.svg
+
+# build/cache/temp
+client-rust/target/
+**/__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+CloudFRP网站/
+_shots/
+_shots$name.png
+_trash/
+图片/
+
+# local diagnostic with hardcoded credentials
+服务端/test_mysql.py
