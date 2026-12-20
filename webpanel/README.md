@@ -28,3 +28,29 @@
   会重新校验主备节点审核状态并拒绝下发。隧道 frpc 配置的 `serverAddr` 会自动改为自定义域名，
   DNS 切换同时迁移控制连接与 HTTP 入口。
   管理员可通过 `GET /api/admin/failover/status` 查看当前回源状态、在线状态与最近一次 `last_error`。
+
+## 新增能力：节点元数据 / 延迟探测 / 安装票据 / 代理协议 / 证书管理
+
+- **节点扩展字段**：`nodes` 表新增 `region`（区域）、`bandwidth_mbps`（带宽 Mbit/s，0-100000）、
+  `admin_port`（管理端口，0-65535）、`allowed_ports`（允许的远程端口范围，复用既有格式如
+  `10000-20000,30000`）、`expires_at`（到期日 `YYYY-MM-DD`，按北京时间自然日，到期日当天仍可用，
+  次日起视为过期/离线且不可用于新建隧道与回源）、`is_overseas`（0/1）、`latency_ms`（实测延迟，
+  毫秒，`-1` 表示不可达）与 `latency_checked_at`。节点注册接口 `/api/nodes/register` 与管理员
+  编辑接口 `PUT /api/nodes/<id>/meta` 均支持这些字段（`/meta` 为部分更新），节点列表接口统一返回。
+- **允许端口强制**：节点设置 `allowed_ports` 后，创建/更新隧道时远程端口必须落在范围内，
+  否则返回「端口不在该节点允许范围内」；HTTP/HTTPS 未填写远程端口时不受限。
+- **延迟后台探测**：后台线程每 `NODE_LATENCY_INTERVAL` 秒（默认 60）并发 TCP 连接各节点
+  `host:port`（超时 `LATENCY_TIMEOUT` 秒，默认 3），把 RTT 或 `-1.0` 写回节点记录。
+- **安装票据**：管理员 `POST /api/admin/donation-ticket`（需 `X-Requested-With` 头）携带安装参数
+  `{panel,name,host,port,speed,ipv6,region,bandwidth_mbps,admin_port,allowed_ports,expires_at,is_overseas}`
+  生成限时票据（有效期 `NODE_INSTALL_TICKET_TTL` 秒，默认 1800），返回 `url` / `ps1_url`。持有效票据
+  可在无登录状态下下载 `/api/nodes/donate-install.sh?ticket=...` 或 `.ps1?ticket=...`（有效期内可重复
+  下载并刷新 `used_at`）；无票据时仍按原逻辑校验管理员会话；无效/过期票据返回 403。
+- **proxy_protocol**：隧道新增 `proxy_protocol`（`''` / `v1` / `v2`，`none` 归一化为 `''`），
+  适用于 tcp/udp/https，HTTP 类型会被拒绝；frpc 配置生成 TOML
+  `transport.proxyProtocolVersion = "v2"`（位于 `transport.useEncryption` 之后）与 INI
+  `proxy_protocol_version = v2`。
+- **证书管理 API**（管理员，写操作需 `X-Requested-With`）：`GET/POST /api/admin/certs`、
+  `PUT/DELETE /api/admin/certs/<id>`、`GET /api/admin/certs/<id>/download?part=cert|key`。
+  PEM 文本校验 `-----BEGIN CERTIFICATE-----` / `PRIVATE KEY` 标记且单文件不超过 128KB；文件保存在
+  `CERTS_DIR`（默认 `webpanel/data/certs`，目录 0700 / 文件 0600），删除记录时同步清理文件。

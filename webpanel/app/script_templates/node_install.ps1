@@ -19,6 +19,12 @@ $SYS_SPEED  = '@@SPEED@@'
 $IPV6_MODE  = '@@IPV6@@'
 $FRPS_VHOST_HTTP  = '@@VHOST_HTTP_PORT@@'
 $FRPS_VHOST_HTTPS = '@@VHOST_HTTPS_PORT@@'
+$NODE_REGION      = '@@REGION@@'
+$BANDWIDTH_MBPS_RAW = '@@BANDWIDTH_MBPS@@'
+$ADMIN_PORT_RAW   = '@@ADMIN_PORT@@'
+$ALLOWED_PORTS    = '@@ALLOWED_PORTS@@'
+$EXPIRES_AT       = '@@EXPIRES_AT@@'
+$IS_OVERSEAS_RAW  = '@@IS_OVERSEAS@@'
 $FRP_VER    = "0.61.0"
 
 $BaseDir    = Join-Path $env:ProgramData "CloudFRP"
@@ -119,12 +125,38 @@ function Parse-VHostPort($label, $value) {
     return $n
 }
 
+function Clean-NodeText($value, $maxLen) {
+    $t = ([string]$value).Trim()
+    $t = $t -replace "[\r\n\t]", " "
+    $t = $t.Replace('"', '').Replace("'", '').Replace('\', '').Replace('$', '').Replace('`', '')
+    $t = $t.Trim()
+    if ($t.Length -gt $maxLen) { $t = $t.Substring(0, $maxLen) }
+    return $t
+}
+
+function Parse-NonNegInt($value, $default, $max) {
+    $n = 0
+    $text = ([string]$value).Trim()
+    if (-not $text -or -not [int]::TryParse($text, [ref]$n) -or $n -lt 0) { return $default }
+    if ($max -gt 0 -and $n -gt $max) { return $max }
+    return $n
+}
+
 Assert-Admin
 
 if ($Uninstall) { Remove-Cfrp; exit 0 }
 
 $VhostHttp  = Parse-VHostPort "VHOST HTTP" $FRPS_VHOST_HTTP
 $VhostHttps = Parse-VHostPort "VHOST HTTPS" $FRPS_VHOST_HTTPS
+$RegionName = Clean-NodeText $NODE_REGION 64
+$BandwidthMbpsValue = Parse-NonNegInt $BANDWIDTH_MBPS_RAW 0 1000000
+$AdminPortValue = Parse-NonNegInt $ADMIN_PORT_RAW 0 65535
+$AllowedPortsValue = Clean-NodeText ($ALLOWED_PORTS -replace '[^0-9,\-]', '') 256
+$ExpiresAtValue = Clean-NodeText ($EXPIRES_AT -replace '[^0-9:\+TZ\-\. ]', '') 32
+$IsOverseasValue = if (([string]$IS_OVERSEAS_RAW).Trim() -match '^(1|true|yes|on)$') { 1 } else { 0 }
+if ($AllowedPortsValue) {
+    Log "面板端口策略：允许端口 $AllowedPortsValue（由面板分配与校验，本脚本继续安装）"
+}
 
 New-Item -ItemType Directory -Force -Path $BaseDir | Out-Null
 # 旧版本「自动开户」遗留：禁用 cfrp_* 本地用户，删除包含密码的账号文件
@@ -346,6 +378,12 @@ $envMap = [ordered]@{
     "CLOUDFRP_INTERVAL"         = "10"
     "CLOUDFRP_VHOST_HTTP_PORT"  = [string]$VhostHttp
     "CLOUDFRP_VHOST_HTTPS_PORT" = [string]$VhostHttps
+    "CLOUDFRP_REGION"           = $RegionName
+    "CLOUDFRP_BANDWIDTH_MBPS"   = [string]$BandwidthMbpsValue
+    "CLOUDFRP_ADMIN_PORT"       = [string]$AdminPortValue
+    "CLOUDFRP_ALLOWED_PORTS"    = $AllowedPortsValue
+    "CLOUDFRP_EXPIRES_AT"       = $ExpiresAtValue
+    "CLOUDFRP_IS_OVERSEAS"      = [string]$IsOverseasValue
     "CLOUDFRP_MANAGE_FRPS"      = "0"
     "CLOUDFRP_STATE_DIR"        = $StateDir
     "CLOUDFRP_FRPS_ADMIN_PORT"  = [string]$FrpsAdminPort

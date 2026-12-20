@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 from app.database import db
 from config import config
+from .node_features import is_expired
 
 CF_API_BASE = "https://api.cloudflare.com/client/v4"
 REQUEST_TIMEOUT = 8
@@ -150,13 +151,15 @@ def cloudflare_ensure_a_record(domain, ip):
 
 
 def _node_online(node, now=None):
-    """节点是否在线：已审核且心跳年龄不超过 NODE_OFFLINE_SECONDS。"""
+    """节点是否在线：已审核、未过期且心跳年龄不超过 NODE_OFFLINE_SECONDS。"""
     if not node:
         return False
     try:
         if not int(node.get("approved") or 0):
             return False
     except (TypeError, ValueError):
+        return False
+    if is_expired(node.get("expires_at")):
         return False
     now = time.time() if now is None else float(now)
     age = None
@@ -221,8 +224,8 @@ def _ipv4_error(node_id, host):
 def _nodes_map():
     try:
         rows = db.fetchall(
-            "SELECT node_id, name, host, port, approved, last_heartbeat, last_heartbeat_ts "
-            "FROM nodes")
+            "SELECT node_id, name, host, port, approved, expires_at, "
+            "last_heartbeat, last_heartbeat_ts FROM nodes")
     except Exception:  # noqa: BLE001
         return {}
     return {str(r.get("node_id")): r for r in (rows or []) if r.get("node_id") is not None}

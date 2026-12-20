@@ -13,6 +13,8 @@ const appState = {
   tunnelToDelete: null,
   tunnelToConfig: null,
   adminUsersData: [],
+  _certs: [],
+  _certEditId: null,
   trafficRange: 24,
   userEmail: '',
 
@@ -156,7 +158,8 @@ const appState = {
       case 'profile': this.loadProfile(); break;
       case 'admin':
         this.loadAdminUsers(); this.loadAdminNodes(); this.loadAdminCodes();
-        this.loadAdminFRPS(); this.loadAdminMembershipLevels(); this.loadTraffic(); this.loadAdminCertificate(); break;
+        this.loadAdminFRPS(); this.loadAdminMembershipLevels(); this.loadTraffic();
+        this.loadAdminCertificate(); this.loadAdminCerts(); break;
     }
   },
 
@@ -314,6 +317,23 @@ const appState = {
   },
 
   // ===== 表单弹窗（动态字段） =====
+  _attachFieldSummary(f, group, input) {
+    if (typeof f.summary !== 'function') return;
+    const el = document.createElement('p');
+    el.className = 'form-hint';
+    el.id = 'formFieldSummary_' + f.name;
+    group.appendChild(el);
+    const update = () => {
+      let text = '';
+      try { text = f.summary(this._formFieldValue(f.name)) || ''; } catch (e) { text = ''; }
+      el.textContent = text;
+      el.style.display = text ? '' : 'none';
+    };
+    input.addEventListener('change', update);
+    input.addEventListener('input', update);
+    update();
+  },
+
   _formFieldValue(name) {
     const el = document.getElementById('formField_' + name);
     return el ? String(el.value || '') : '';
@@ -389,6 +409,7 @@ const appState = {
           hint.textContent = f.hint;
           group.appendChild(hint);
         }
+        this._attachFieldSummary(f, group, hidden);
         body.appendChild(group);
         return;
       }
@@ -433,6 +454,7 @@ const appState = {
         hint.textContent = f.hint;
         group.appendChild(hint);
       }
+      this._attachFieldSummary(f, group, input);
       body.appendChild(group);
     });
     body.querySelectorAll('input, select, textarea').forEach(el => {
@@ -576,7 +598,13 @@ const appState = {
   },
 
   async api(method, url, body) {
-    const opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+    const opts = {
+      method: method,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest'
+      }
+    };
     if (body) opts.body = JSON.stringify(body);
     try {
       const res = await fetch(url, opts);
@@ -1095,7 +1123,7 @@ const appState = {
       const data = await this.api('GET', '/api/tunnels');
       const tunnels = data.tunnels ?? data ?? [];
       this._tunnels = tunnels;
-      const sig = JSON.stringify(tunnels.map(t => [t.tunnel_id, t.status, t.disabled, t.name, t.remote_port, t.backup_node_id, t.backup_node_name]));
+      const sig = JSON.stringify(tunnels.map(t => [t.tunnel_id, t.status, t.disabled, t.name, t.remote_port, t.backup_node_id, t.backup_node_name, t.proxy_protocol]));
       if (sig === this._tunnelsSig) return;
       this._tunnelsSig = sig;
       if (!tunnels.length) {
@@ -1113,6 +1141,7 @@ const appState = {
           '<td><div class="cell-main">' + this.escapeHtml(t.name || '-') + '</div>' +
             '<div class="cell-sub">#' + this.escapeHtml(t.tunnel_id ?? t.id ?? '-') +
               (t.custom_domain ? ' · ' + this.escapeHtml(t.custom_domain) : '') +
+              (t.proxy_protocol ? ' · Proxy Protocol ' + this.escapeHtml(String(t.proxy_protocol).toUpperCase()) : '') +
               (t.backup_node_id ? ' · 备用 ' + this.escapeHtml(t.backup_node_name || t.backup_node_id) : '') + '</div></td>' +
           '<td><span class="type-tag">' + this.escapeHtml((t.type || '-').toUpperCase()) + '</span></td>' +
           '<td><span class="mono">' + this.escapeHtml((t.local_ip || '127.0.0.1') + ':' + (t.local_port ?? '')) + '</span></td>' +
@@ -1131,29 +1160,116 @@ const appState = {
     }
   },
 
+  // ===== 节点展示辅助（节点选择器 / 列表共用） =====
+  _nodeCpu(n) {
+    const s = (n && n.stats) || {};
+    const raw = s.cpu_usage != null ? s.cpu_usage : (n && n.cpu_usage);
+    const v = Number(raw);
+    return Number.isFinite(v) ? v : 0;
+  },
+
+  _nodeMem(n) {
+    const s = (n && n.stats) || {};
+    const raw = s.memory_usage != null ? s.memory_usage : (n && n.memory_usage);
+    const v = Number(raw);
+    return Number.isFinite(v) ? v : 0;
+  },
+
+  _nodeLatencyText(n) {
+    const raw = n && n.latency_ms;
+    if (raw === null || raw === undefined || raw === '') return '未测';
+    const v = Number(raw);
+    if (!Number.isFinite(v)) return '未测';
+    if (v < 0) return '不可达';
+    return (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' ms';
+  },
+
+  _nodeLatencyValue(n) {
+    const raw = n && n.latency_ms;
+    if (raw === null || raw === undefined || raw === '') return Infinity;
+    const v = Number(raw);
+    return Number.isFinite(v) && v > 0 ? v : Infinity;
+  },
+
+  _nodeExpired(n) {
+    const raw = String((n && n.expires_at) || '').trim();
+    if (!raw) return false;
+    const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) {
+      const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (!Number.isNaN(day.getTime())) return day.getTime() < new Date().setHours(0, 0, 0, 0);
+    }
+    const t = Date.parse(raw.replace(' ', 'T'));
+    return Number.isFinite(t) && t < Date.now();
+  },
+
+  _nodeSummaryText(value) {
+    const n = (this._nodeOptionsCache || {})[String(value)];
+    if (!n) return '';
+    const region = String(n.region || '').trim() || '未标注地区';
+    const parts = [
+      '当前节点：' + (n.name || n.node_id),
+      region,
+      Number(n.is_overseas) === 1 ? '海外节点' : '',
+      '延迟 ' + this._nodeLatencyText(n),
+      'CPU ' + this._nodeCpu(n).toFixed(1) + '%',
+      '内存 ' + this._nodeMem(n).toFixed(1) + '%',
+      n.bandwidth_mbps ? '带宽 ' + n.bandwidth_mbps + ' Mbps' : ''
+    ].filter(Boolean);
+    return parts.join(' · ');
+  },
+
   async nodeOptions() {
     try {
       const data = await this.api('GET', '/api/nodes');
-      return (data.nodes || [])
-        .filter(n => Number(n.approved) === 1)
-        .map(n => {
-          const online = n.status === 'online' || n.status === 'active';
-          const st = n.stats || {};
-          const meta = [
-            '客户端 ' + (st.client_count ?? 0),
-            '允许端口 ' + (n.allowed_ports || '不限'),
-            n.heartbeat_age != null ? '心跳 ' + n.heartbeat_age + ' 秒前' : '',
-          ].filter(Boolean).join(' · ');
-          return {
-            value: n.node_id,
-            label: n.name || n.node_id,
-            desc: n.description || '',
-            meta: meta,
-            badge: online ? '在线' : '离线',
-            badgeClass: online ? 'badge-success' : 'badge-muted',
-          };
-        });
-    } catch (e) { return []; }
+      const list = (data.nodes || [])
+        .filter(n => {
+          const audit = n.audit_status || (Number(n.approved) === 1 ? 'approved' : 'pending');
+          return audit === 'approved';
+        })
+        .filter(n => !this._nodeExpired(n));
+      const onlineRank = n => (n.status === 'online' || n.status === 'active') ? 0 : 1;
+      list.sort((a, b) =>
+        onlineRank(a) - onlineRank(b)
+        || this._nodeLatencyValue(a) - this._nodeLatencyValue(b)
+        || this._nodeCpu(a) - this._nodeCpu(b));
+      this._nodeOptionsCache = {};
+      return list.map(n => {
+        const online = onlineRank(n) === 0;
+        const region = String(n.region || '').trim();
+        const overseas = Number(n.is_overseas) === 1;
+        const latency = this._nodeLatencyText(n);
+        const hasLatency = n.latency_ms !== null && n.latency_ms !== undefined && n.latency_ms !== ''
+          && Number.isFinite(Number(n.latency_ms)) && Number(n.latency_ms) >= 0;
+        const cpu = this._nodeCpu(n);
+        const mem = this._nodeMem(n);
+        const st = n.stats || {};
+        const labelParts = [n.name || n.node_id];
+        if (region) labelParts.push(region);
+        if (overseas) labelParts.push('海外');
+        if (hasLatency) labelParts.push(latency);
+        labelParts.push('CPU ' + cpu.toFixed(0) + '%');
+        const meta = [
+          '在线状态 ' + (online ? '在线' : '离线'),
+          '延迟 ' + latency,
+          '负载 CPU ' + cpu.toFixed(0) + '% · 内存 ' + mem.toFixed(0) + '%',
+          region ? '地区 ' + region : '',
+          n.bandwidth_mbps ? '带宽 ' + n.bandwidth_mbps + ' Mbps' : '',
+          '客户端 ' + (st.client_count ?? 0),
+          '允许端口 ' + (n.allowed_ports || '不限'),
+          n.heartbeat_age != null ? '心跳 ' + n.heartbeat_age + ' 秒前' : '',
+        ].filter(Boolean).join(' · ');
+        this._nodeOptionsCache[String(n.node_id)] = n;
+        return {
+          value: n.node_id,
+          label: labelParts.join(' · '),
+          desc: n.description || '',
+          meta: meta,
+          badge: online ? '在线' : '离线',
+          badgeClass: online ? 'badge-success' : 'badge-muted',
+        };
+      });
+    } catch (e) { this._nodeOptionsCache = {}; return []; }
   },
 
   async showCreateTunnel() {
@@ -1170,8 +1286,13 @@ const appState = {
       { name: 'local_ip', label: '本地地址', placeholder: '127.0.0.1', value: '127.0.0.1' },
       { name: 'local_port', label: '本地端口', placeholder: '例如 80', type: 'number', required: true },
       { name: 'remote_port', label: '远程端口（留空自动分配）', placeholder: '留空自动分配', type: 'number' },
-      { name: 'node_id', label: '节点', type: 'picker', options: nodes, required: nodes.length > 0, placeholder: nodes.length ? '点击选择节点' : '暂无可用节点' },
+      { name: 'node_id', label: '节点', type: 'picker', options: nodes, required: nodes.length > 0, placeholder: nodes.length ? '点击选择节点' : '暂无可用节点',
+        summary: (v) => this._nodeSummaryText(v) },
       { name: 'custom_domain', label: '自定义域名（仅 HTTP/HTTPS，可选）', placeholder: '例如 app.example.com' },
+      { name: 'proxy_protocol', label: 'Proxy Protocol（真实访客 IP）', type: 'select', value: '', options: [
+        { value: '', label: '不启用' }, { value: 'v1', label: 'v1' }, { value: 'v2', label: 'v2' }],
+        showWhen: { field: 'type', values: ['tcp', 'udp', 'https'] },
+        hint: '仅 TCP / UDP / HTTPS 可用；启用后 frps 会把真实访客 IP 透传给后端，后端需支持 PROXY protocol（HTTP 隧道不支持）。' },
       { name: 'backup_node_id', label: '备用节点（离线自动回源，可选）', type: 'select',
         options: backupOptions, value: '', excludeFrom: 'node_id',
         showWhen: { field: 'type', values: ['http', 'https'] },
@@ -1187,6 +1308,7 @@ const appState = {
           node_id: data.node_id || undefined
         };
         if (data.custom_domain) body.custom_domain = data.custom_domain.trim();
+        if (data.type !== 'http') body.proxy_protocol = data.proxy_protocol || '';
         if (isWeb && data.backup_node_id) body.backup_node_id = data.backup_node_id;
         if (data.remote_port) body.remote_port = parseInt(data.remote_port, 10);
         if (!body.remote_port) {
@@ -1225,8 +1347,15 @@ const appState = {
         { name: 'local_ip', label: '本地地址', value: tn.local_ip || '127.0.0.1' },
         { name: 'local_port', label: '本地端口', type: 'number', value: tn.local_port || '' },
         { name: 'remote_port', label: '远程端口', type: 'number', value: tn.remote_port || '' },
-        { name: 'node_id', label: '节点', type: 'select', options: nodes },
+        { name: 'node_id', label: '节点', type: 'select', options: nodes,
+          summary: (v) => this._nodeSummaryText(v) },
         { name: 'custom_domain', label: '自定义域名（仅 HTTP/HTTPS，可选）', value: tn.custom_domain || '' },
+        { name: 'proxy_protocol', label: 'Proxy Protocol（真实访客 IP）', type: 'select',
+          value: ['v1', 'v2'].includes(String(tn.proxy_protocol || '').toLowerCase()) ? String(tn.proxy_protocol).toLowerCase() : '',
+          options: [
+            { value: '', label: '不启用' }, { value: 'v1', label: 'v1' }, { value: 'v2', label: 'v2' }],
+          showWhen: { field: 'type', values: ['tcp', 'udp', 'https'] },
+          hint: '仅 TCP / UDP / HTTPS 可用；启用后 frps 会把真实访客 IP 透传给后端，后端需支持 PROXY protocol（HTTP 隧道不支持）。' },
         { name: 'backup_node_id', label: '备用节点（离线自动回源，可选）', type: 'select',
           options: backupOptions, value: tn.backup_node_id || '', excludeFrom: 'node_id',
           showWhen: { field: 'type', values: ['http', 'https'] },
@@ -1242,6 +1371,7 @@ const appState = {
             remote_port: d.remote_port ? parseInt(d.remote_port, 10) : undefined,
             node_id: d.node_id || undefined,
             custom_domain: (d.custom_domain || '').trim(),
+            proxy_protocol: d.type === 'http' ? '' : (d.proxy_protocol || ''),
             backup_node_id: isWeb ? (d.backup_node_id || '') : ''
           });
           this.showToast('隧道更新成功', 'success');
@@ -1262,14 +1392,28 @@ const appState = {
     }, '删除隧道', true);
   },
 
+  _setConfigProxy(proxyProtocol) {
+    const extra = document.getElementById('configProxyExtra');
+    const info = document.getElementById('configProxyInfo');
+    if (!extra || !info) return;
+    const pp = String(proxyProtocol || '').trim();
+    if (pp) {
+      info.textContent = 'Proxy Protocol：' + pp.toUpperCase() + '（frps 会把真实访客 IP 透传给后端，后端需支持 PROXY protocol）';
+      extra.style.display = '';
+    } else {
+      info.textContent = '';
+      extra.style.display = 'none';
+    }
+  },
+
   showConfig(id) {
     document.getElementById('configContent').textContent = '加载中...';
     document.getElementById('configModal').classList.add('open');
     this.tunnelToConfig = id;
     const metaExtra = document.getElementById('configMetaExtra');
     const backupInfo = document.getElementById('configBackupInfo');
+    const tn = (this._tunnels || []).find(x => String(x.tunnel_id ?? x.id) === String(id));
     if (metaExtra && backupInfo) {
-      const tn = (this._tunnels || []).find(x => String(x.tunnel_id ?? x.id) === String(id));
       if (tn && tn.backup_node_id) {
         backupInfo.textContent = '主节点：' + (tn.node_name || tn.node_host || tn.node_id || '自动') +
           ' · 备用节点（离线自动回源）：' + (tn.backup_node_name || tn.backup_node_id);
@@ -1279,6 +1423,7 @@ const appState = {
         metaExtra.style.display = 'none';
       }
     }
+    this._setConfigProxy(tn && tn.proxy_protocol);
     const btn = document.getElementById('installScriptBtn');
     if (btn) btn.href = '/api/tunnels/' + encodeURIComponent(id) + '/install.sh';
     const linuxEl = document.getElementById('deployLinux');
@@ -1289,6 +1434,9 @@ const appState = {
     this.api('GET', '/api/tunnels/' + encodeURIComponent(id) + '/config').then(data => {
       document.getElementById('configContent').textContent =
         data.toml ?? data.config ?? data.content ?? JSON.stringify(data, null, 2);
+      if (data && data.proxy_protocol && !(tn && tn.proxy_protocol)) {
+        this._setConfigProxy(data.proxy_protocol);
+      }
     }).catch(() => {
       document.getElementById('configContent').textContent = '获取配置失败';
     });
@@ -1379,10 +1527,14 @@ const appState = {
           ['今日下载', this.fmtBytes(s.daily_download ?? 0)],
           ['客户端数', this.fmtNum(s.client_count ?? 0)],
           ['在线隧道', this.fmtNum(n.running_tunnels ?? 0)],
-          ['CPU占用', (Number(s.cpu_usage) || 0).toFixed(2) + '%'],
-          ['内存占用', (Number(s.memory_usage) || 0).toFixed(2) + '%'],
+          ['地区', (n.region || '-') + (Number(n.is_overseas) === 1 ? ' · 海外' : '')],
+          ['延迟', this._nodeLatencyText(n)],
+          ['带宽', n.bandwidth_mbps ? n.bandwidth_mbps + ' Mbps' : '-'],
+          ['CPU占用', this._nodeCpu(n).toFixed(2) + '%'],
+          ['内存占用', this._nodeMem(n).toFixed(2) + '%'],
           ['上行', this.fmtSpeed(s.upload_speed)],
           ['允许端口', n.allowed_ports || '不限'],
+          ['有效期', n.expires_at ? (String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '')) : '长期'],
           ['心跳', n.heartbeat_age != null ? n.heartbeat_age + ' 秒前' : '-'],
         ];
         return '<div class="node-card__top"><div>' +
@@ -1468,11 +1620,17 @@ const appState = {
       const s = n.stats || {};
       this.showForm('节点详情', [
         { name: 'node_id', label: '节点 ID', value: n.node_id ?? '-', readonly: true },
-        { name: 'name', label: '名称', value: n.name || '-', readonly: true },
+        { name: 'name', label: '名称', value: (n.name || '-') + (Number(n.is_overseas) === 1 ? '（海外节点）' : ''), readonly: true },
         { name: 'address', label: '地址', value: (n.host ? (n.host + (n.port ? ':' + n.port : '')) : (n.address || '-')), readonly: true },
+        { name: 'region', label: '地区', value: n.region || '-', readonly: true },
         { name: 'status', label: '状态', value: (Number(n.approved) === 1 ? (n.status === 'online' ? '在线' : '离线') : '待审核'), readonly: true },
-        { name: 'cpu', label: 'CPU 占用', value: (Number(s.cpu_usage) || 0).toFixed(1) + '%', readonly: true },
-        { name: 'memory', label: '内存占用', value: (Number(s.memory_usage) || 0).toFixed(1) + '%', readonly: true },
+        { name: 'latency', label: '延迟', value: this._nodeLatencyText(n), readonly: true },
+        { name: 'bandwidth', label: '带宽', value: n.bandwidth_mbps ? n.bandwidth_mbps + ' Mbps' : '-', readonly: true },
+        { name: 'admin_port', label: '管理端口', value: n.admin_port ? String(n.admin_port) : '自动', readonly: true },
+        { name: 'allowed_ports', label: '允许端口', value: n.allowed_ports || '不限', readonly: true },
+        { name: 'expires', label: '有效期', value: n.expires_at ? String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '') : '长期', readonly: true },
+        { name: 'cpu', label: 'CPU 占用', value: this._nodeCpu(n).toFixed(1) + '%', readonly: true },
+        { name: 'memory', label: '内存占用', value: this._nodeMem(n).toFixed(1) + '%', readonly: true },
         { name: 'clients', label: '在线客户端', value: s.client_count ?? 0, readonly: true },
         { name: 'created', label: '创建时间', value: n.created_at || '-', readonly: true },
       ], () => {}, { submit: false });
@@ -1492,21 +1650,41 @@ const appState = {
     });
   },
 
-  adminEditNodeMeta(id) {
-    const node = (this.adminNodesData || []).find(n => n.node_id === id) || {};
+  async adminEditNodeMeta(id) {
+    let node = (this.adminNodesData || []).find(n => String(n.node_id) === String(id));
+    if (!node) {
+      try {
+        const data = await this.api('GET', '/api/nodes');
+        const nodes = data.nodes ?? data ?? [];
+        node = nodes.find(n => String(n.node_id) === String(id)) || {};
+      } catch (e) { node = {}; }
+    }
     this.showForm('编辑节点 · ' + (node.name || id), [
       { name: 'description', label: '节点描述', type: 'textarea', value: node.description || '',
         placeholder: '展示给用户的说明，例如线路、带宽、用途' },
+      { name: 'region', label: '地区', value: node.region || '', placeholder: '例如：香港 / 日本 / 青岛' },
+      { name: 'bandwidth_mbps', label: '带宽 Mbps', type: 'number', value: node.bandwidth_mbps ?? 0 },
+      { name: 'admin_port', label: '管理端口（0 = 自动）', type: 'number', value: node.admin_port ?? 0 },
       { name: 'allowed_ports', label: '允许的远程端口（留空不限）', value: node.allowed_ports || '',
         placeholder: '例如 10000-20000,30000' },
+      { name: 'expires_at', label: '节点有效期（留空长期）', value: node.expires_at ? String(node.expires_at).slice(0, 10) : '',
+        placeholder: '例如 2026-12-31' },
+      { name: 'is_overseas', label: '海外节点', type: 'select', value: Number(node.is_overseas) === 1 ? '1' : '0',
+        options: [{ value: '0', label: '否' }, { value: '1', label: '是（海外）' }] },
     ], async (data) => {
       const res = await this.api('PUT', '/api/nodes/' + encodeURIComponent(id) + '/meta', {
         description: (data.description || '').trim(),
+        region: (data.region || '').trim(),
+        bandwidth_mbps: Math.max(0, parseInt(data.bandwidth_mbps, 10) || 0),
+        admin_port: Math.max(0, Math.min(65535, parseInt(data.admin_port, 10) || 0)),
         allowed_ports: (data.allowed_ports || '').trim(),
+        expires_at: (data.expires_at || '').trim(),
+        is_overseas: Number(data.is_overseas) === 1 ? 1 : 0,
       });
       this.showToast(res.message || '节点信息已更新', 'success');
       this.loadAdminNodes();
       this.loadAdminDonations();
+      this.loadNodes();
     });
   },
 
@@ -1534,38 +1712,60 @@ const appState = {
   // ================================================================
   //  捐赠节点
   // ================================================================
-  downloadDonateScript() {
+  _donatePanelAddress() {
     const panelEl = document.getElementById('donatePanel');
     const pubMeta = document.querySelector('meta[name="cloudfrp-public-panel-url"]');
     const publicUrl = ((pubMeta && pubMeta.getAttribute('content')) || '').trim().replace(/\/+$/, '');
     if (panelEl && !panelEl.value) panelEl.value = publicUrl || location.origin;
-    const panel = ((panelEl && panelEl.value) || publicUrl || location.origin).trim().replace(/\/+$/, '');
-    const name = ((document.getElementById('donateName2') || {}).value || '').trim();
-    const host = ((document.getElementById('donateHost2') || {}).value || '').trim();
-    const port = '7000';
-    const speedEl = document.getElementById('donateSpeed2');
-    const speed = String(Math.max(1, Math.min(10000, parseInt((speedEl && speedEl.value) || '10', 10) || 10)));
-    const ipv6El = document.getElementById('donateIPv6');
-    const ipv6 = ((ipv6El && ipv6El.value) || 'auto');
-    const q = new URLSearchParams({ panel: panel, name: name, host: host, port: port, speed: speed, ipv6: ipv6 });
-    window.location.href = '/api/nodes/donate-install.sh?' + q.toString();
+    return ((panelEl && panelEl.value) || publicUrl || location.origin).trim().replace(/\/+$/, '');
   },
 
-  downloadDonateScriptPs1() {
-    const panelEl = document.getElementById('donatePanel');
-    const pubMeta = document.querySelector('meta[name="cloudfrp-public-panel-url"]');
-    const publicUrl = ((pubMeta && pubMeta.getAttribute('content')) || '').trim().replace(/\/+$/, '');
-    if (panelEl && !panelEl.value) panelEl.value = publicUrl || location.origin;
-    const panel = ((panelEl && panelEl.value) || publicUrl || location.origin).trim().replace(/\/+$/, '');
+  _donateInstallParams() {
+    const panel = this._donatePanelAddress();
     const name = ((document.getElementById('donateName2') || {}).value || '').trim();
     const host = ((document.getElementById('donateHost2') || {}).value || '').trim();
     const speedEl = document.getElementById('donateSpeed2');
-    const speed = String(Math.max(1, Math.min(10000, parseInt((speedEl && speedEl.value) || '10', 10) || 10)));
+    const speed = Math.max(1, Math.min(10000, parseInt((speedEl && speedEl.value) || '10', 10) || 10));
     const ipv6El = document.getElementById('donateIPv6');
     const ipv6 = ((ipv6El && ipv6El.value) || 'auto');
-    const q = new URLSearchParams({ panel: panel, name: name, host: host, port: '7000', speed: speed, ipv6: ipv6 });
-    window.location.href = '/api/nodes/donate-install.ps1?' + q.toString();
+    const region = (((document.getElementById('donateRegion') || {}).value) || '').trim().slice(0, 64);
+    const bwEl = document.getElementById('donateBandwidth');
+    const bandwidth = Math.max(0, Math.min(1000000, parseInt((bwEl && bwEl.value) || '0', 10) || 0));
+    const apEl = document.getElementById('donateAdminPort');
+    const adminPort = Math.max(0, Math.min(65535, parseInt((apEl && apEl.value) || '0', 10) || 0));
+    const allowedPorts = (((document.getElementById('donateAllowedPorts') || {}).value) || '').trim().slice(0, 256);
+    const expiresAt = (((document.getElementById('donateExpiresAt') || {}).value) || '').trim().slice(0, 32);
+    const overseasEl = document.getElementById('donateOverseas');
+    return {
+      panel: panel,
+      name: name,
+      host: host,
+      port: 7000,
+      speed: speed,
+      ipv6: ipv6,
+      region: region,
+      bandwidth_mbps: bandwidth,
+      admin_port: adminPort,
+      allowed_ports: allowedPorts,
+      expires_at: expiresAt,
+      is_overseas: (overseasEl && overseasEl.checked) ? 1 : 0,
+    };
   },
+
+  async _createDonateTicket(kind) {
+    const params = this._donateInstallParams();
+    try {
+      const res = await this.api('POST', '/api/admin/donation-ticket', params);
+      const url = kind === 'ps1' ? (res.ps1_url || res.url) : res.url;
+      if (!url) { this.showToast('面板未返回安装脚本地址', 'error'); return; }
+      this.showToast('限时安装链接已生成（30 分钟内有效）', 'success');
+      window.location.href = url;
+    } catch (e) { /* api() 已提示 */ }
+  },
+
+  downloadDonateScript() { return this._createDonateTicket('sh'); },
+
+  downloadDonateScriptPs1() { return this._createDonateTicket('ps1'); },
 
   // ================================================================
   //  积分商城
@@ -2191,6 +2391,7 @@ const appState = {
       case 'admin-server-orders': this.loadAdminServerOrders(); break;
       case 'admin-ads': this.loadAdminAds(); break;
       case 'admin-traffic-flags': this.loadTrafficFlags(); break;
+      case 'admin-certs': this.loadAdminCerts(); break;
       case 'admin-codes': this.loadAdminCodes(); break;
       case 'admin-frps': this.loadTraffic(); this.loadAdminFRPS(); break;
       case 'admin-backup': this.loadAdminBackups(); break;
@@ -2428,7 +2629,8 @@ const appState = {
           '<td><div class="cell-main">' + this.escapeHtml(t.name || '-') + '</div>' +
             '<div class="cell-sub">' +
               (t.custom_domain ? this.escapeHtml(t.custom_domain) : '') +
-              (t.backup_node_id ? (t.custom_domain ? ' · ' : '') + '备用 ' + this.escapeHtml(t.backup_node_name || t.backup_node_id) : '') +
+              (t.proxy_protocol ? (t.custom_domain ? ' · ' : '') + 'Proxy Protocol ' + this.escapeHtml(String(t.proxy_protocol).toUpperCase()) : '') +
+              (t.backup_node_id ? ((t.custom_domain || t.proxy_protocol) ? ' · ' : '') + '备用 ' + this.escapeHtml(t.backup_node_name || t.backup_node_id) : '') +
             '</div></td>' +
           '<td class="mono">' + (t.user_id ?? uid) + '</td>' +
           '<td><span class="type-tag">' + this.escapeHtml((t.type || '-').toUpperCase()) + '</span></td>' +
@@ -2510,36 +2712,53 @@ const appState = {
       const search = ((document.getElementById('adminDonationSearch') || {}).value || '').trim().toLowerCase();
       const list = (data.donations || []).filter(n =>
         !search || String(n.name || '').toLowerCase().includes(search)
-        || String(n.donated_by || '').toLowerCase().includes(search));
+        || String(n.donated_by || '').toLowerCase().includes(search)
+        || String(n.region || '').toLowerCase().includes(search));
       document.getElementById('donationStatTotal').textContent = data.total ?? 0;
       document.getElementById('donationStatPending').textContent = data.pending ?? 0;
       document.getElementById('donationStatOnline').textContent = data.online ?? 0;
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="empty-text">' +
+        tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-text">' +
           (search ? '没有匹配的捐赠节点' : '暂无捐赠节点') + '</div></div></td></tr>';
         return;
       }
       tbody.innerHTML = list.map(n => {
         const audit = n.audit_status || (Number(n.approved) === 1 ? 'approved' : 'pending');
         const approved = audit === 'approved';
-        const online = n.status === 'online' && approved;
+        const online = (n.status === 'online' || n.status === 'active') && approved;
         const addr = n.host ? (n.host + (n.port ? ':' + n.port : '')) : '-';
         const auditBadge = audit === 'approved'
           ? '<span class="badge badge-success">已通过</span>'
           : audit === 'rejected'
             ? '<span class="badge badge-error">已驳回</span>'
             : '<span class="badge badge-warning">待审核</span>';
+        const statusBadge = online
+          ? '<span class="badge badge-success">在线</span>'
+          : '<span class="badge badge-muted">离线</span>';
         const auditButtons =
           (approved ? '' : '<button class="btn btn-success btn-xs" data-donation-approve="' + this.escapeHtml(n.node_id) + '">通过</button>') +
           (audit === 'rejected' ? '' : '<button class="btn btn-warning btn-xs" data-donation-reject="' + this.escapeHtml(n.node_id) + '">' + (approved ? '撤销审核' : '驳回') + '</button>');
+        const region = String(n.region || '').trim();
+        const regionCell = '<div class="cell-main">' + this.escapeHtml(region || '-') + '</div>' +
+          (Number(n.is_overseas) === 1 ? '<span class="badge badge-info">海外</span>' : '');
+        const bwCell = '<div>' + (n.bandwidth_mbps ? this.escapeHtml(String(n.bandwidth_mbps)) + ' Mbps' : '-') + '</div>' +
+          '<div class="cell-sub">管理端口 ' + this.escapeHtml(n.admin_port ? String(n.admin_port) : '自动') + '</div>';
+        const loadCell = '<div>' + this.escapeHtml(this._nodeLatencyText(n)) + '</div>' +
+          '<div class="cell-sub">CPU ' + this._nodeCpu(n).toFixed(0) + '% · 内存 ' + this._nodeMem(n).toFixed(0) + '%</div>';
+        const expiresText = n.expires_at
+          ? String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '')
+          : '长期';
         return '<tr>' +
           '<td><div class="cell-main">' + this.escapeHtml(n.name || n.node_id) + '</div>' +
-            '<div class="cell-sub mono">' + this.escapeHtml(n.node_id) + '</div></td>' +
-          '<td>' + this.escapeHtml(n.donated_by || '-') + '</td>' +
+            '<div class="cell-sub mono">' + this.escapeHtml(n.node_id) + '</div>' +
+            '<div class="cell-sub">创建 ' + this.escapeHtml(String(n.created_at || '-').slice(0, 10)) + '</div></td>' +
+          '<td>' + regionCell + '</td>' +
+          '<td>' + bwCell + '</td>' +
+          '<td>' + loadCell + '</td>' +
+          '<td class="mono cell-sub">' + this.escapeHtml(expiresText) + '</td>' +
           '<td class="mono cell-sub">' + this.escapeHtml(addr) + '</td>' +
-          '<td>' + (online ? '<span class="badge badge-success">在线</span>' : '<span class="badge badge-muted">离线</span>') + '</td>' +
-          '<td>' + auditBadge + '</td>' +
-          '<td class="mono cell-sub">' + this.escapeHtml(String(n.created_at || '-').slice(0, 10)) + '</td>' +
+          '<td><div>' + statusBadge + '</div><div style="margin-top:4px;">' + auditBadge + '</div></td>' +
+          '<td>' + this.escapeHtml(n.donated_by || '-') + '</td>' +
           '<td><div class="btn-group">' +
             auditButtons +
             '<button class="btn btn-ghost btn-xs" data-donation-edit="' + this.escapeHtml(n.node_id) + '">编辑</button>' +
@@ -2556,7 +2775,7 @@ const appState = {
       tbody.querySelectorAll('[data-donation-delete]').forEach(b =>
         b.addEventListener('click', () => this.confirmDeleteNode(b.getAttribute('data-donation-delete'))));
     } catch (e) {
-      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="empty-text">加载失败</div></div></td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><div class="empty-text">加载失败</div></div></td></tr>';
     }
   },
 
@@ -2586,8 +2805,14 @@ const appState = {
           ['今日上传', this.fmtBytes(s.daily_upload ?? 0)],
           ['今日下载', this.fmtBytes(s.daily_download ?? 0)],
           ['客户端数', this.fmtNum(s.client_count ?? 0)],
-          ['CPU占用', (Number(s.cpu_usage) || 0).toFixed(2) + '%'],
+          ['地区', (n.region || '-') + (Number(n.is_overseas) === 1 ? ' · 海外' : '')],
+          ['带宽', n.bandwidth_mbps ? n.bandwidth_mbps + ' Mbps' : '-'],
+          ['管理端口', n.admin_port ? String(n.admin_port) : '自动'],
+          ['延迟', this._nodeLatencyText(n)],
+          ['CPU占用', this._nodeCpu(n).toFixed(2) + '%'],
+          ['内存占用', this._nodeMem(n).toFixed(2) + '%'],
           ['允许端口', n.allowed_ports || '不限'],
+          ['有效期', n.expires_at ? (String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '')) : '长期'],
           ['心跳', n.heartbeat_age != null ? n.heartbeat_age + ' 秒前' : '-'],
         ];
         let actions;
@@ -2969,6 +3194,140 @@ const appState = {
     } catch (e) {
       wrap.innerHTML = '<div class="empty-state"><div class="empty-text">加载流量数据失败</div></div>';
     }
+  },
+
+  // —— 证书管理 ——
+  async loadAdminCerts() {
+    const tbody = document.getElementById('certTableBody');
+    if (!tbody) return;
+    try {
+      const data = await this.api('GET', '/api/admin/certs');
+      const items = data.items || [];
+      this._certs = items;
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div class="empty-text">还没有证书</div>' +
+          '<div class="empty-sub">在上方粘贴或上传 PEM 证书与私钥后保存</div></div></td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(c => {
+        const id = c.id;
+        return '<tr>' +
+          '<td><div class="cell-main">' + this.escapeHtml(c.name || ('证书 #' + id)) + '</div>' +
+            '<div class="cell-sub mono">#' + this.escapeHtml(String(id)) + '</div></td>' +
+          '<td class="mono">' + this.escapeHtml(c.domain || '-') + '</td>' +
+          '<td class="mono cell-sub">' + this.escapeHtml(String(c.created_at || '-')) + '</td>' +
+          '<td class="mono cell-sub">' + this.escapeHtml(String(c.updated_at || '-')) + '</td>' +
+          '<td><div class="btn-group">' +
+            '<a class="btn btn-ghost btn-xs" href="/api/admin/certs/' + encodeURIComponent(id) + '/download?part=cert" target="_blank" rel="noopener">下载证书</a>' +
+            '<a class="btn btn-ghost btn-xs" href="/api/admin/certs/' + encodeURIComponent(id) + '/download?part=key" target="_blank" rel="noopener">下载私钥</a>' +
+            '<button class="btn btn-ghost btn-xs" data-cert-edit="' + this.escapeHtml(String(id)) + '">编辑</button>' +
+            '<button class="btn btn-danger btn-xs" data-cert-delete="' + this.escapeHtml(String(id)) + '">删除</button>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+      tbody.querySelectorAll('[data-cert-edit]').forEach(b =>
+        b.addEventListener('click', () => this.editCert(b.getAttribute('data-cert-edit'))));
+      tbody.querySelectorAll('[data-cert-delete]').forEach(b =>
+        b.addEventListener('click', () => this.deleteCert(b.getAttribute('data-cert-delete'))));
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><div class="empty-text">证书列表加载失败</div></div></td></tr>';
+    }
+  },
+
+  editCert(id) {
+    const c = (this._certs || []).find(x => String(x.id) === String(id));
+    if (!c) { this.showToast('未找到证书', 'error'); return; }
+    this._certEditId = c.id;
+    const set = (elId, value) => { const el = document.getElementById(elId); if (el) el.value = value; };
+    set('certName', c.name || '');
+    set('certDomain', c.domain || '');
+    set('certPem', '');
+    set('certKeyPem', '');
+    const title = document.getElementById('certFormTitle');
+    if (title) title.textContent = '编辑证书 · ' + (c.name || ('#' + c.id));
+    const cancel = document.getElementById('certCancelBtn');
+    if (cancel) cancel.style.display = '';
+    const status = document.getElementById('certFormStatus');
+    if (status) { status.textContent = '留空证书/私钥 PEM 表示保持原有内容不变'; status.style.color = ''; }
+    const card = document.getElementById('certFormCard');
+    if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  },
+
+  resetCertForm() {
+    this._certEditId = null;
+    ['certName', 'certDomain', 'certPem', 'certKeyPem', 'certCertFile', 'certKeyFile'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const title = document.getElementById('certFormTitle');
+    if (title) title.textContent = '新增证书';
+    const cancel = document.getElementById('certCancelBtn');
+    if (cancel) cancel.style.display = 'none';
+    const status = document.getElementById('certFormStatus');
+    if (status) { status.textContent = ''; status.style.color = ''; }
+  },
+
+  readCertFile(input, targetId) {
+    const file = input && input.files && input.files[0];
+    const target = document.getElementById(targetId);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (target) target.value = String(reader.result || '');
+      this.showToast('已读取 ' + file.name, 'success');
+    };
+    reader.onerror = () => this.showToast('读取文件失败', 'error');
+    reader.readAsText(file);
+    input.value = '';
+  },
+
+  async saveCert() {
+    const val = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
+    const name = val('certName');
+    const domain = val('certDomain');
+    const certPem = val('certPem');
+    const keyPem = val('certKeyPem');
+    const status = document.getElementById('certFormStatus');
+    const setStatus = (msg, isErr) => {
+      if (!status) return;
+      status.textContent = msg || '';
+      status.style.color = isErr ? 'var(--err)' : '';
+    };
+    if (!name) { setStatus('请填写证书名称', true); this.showToast('请填写证书名称', 'warning'); return; }
+    if (!domain) { setStatus('请填写域名', true); this.showToast('请填写域名', 'warning'); return; }
+    if (!this._certEditId && !certPem) { setStatus('请粘贴或上传证书 PEM', true); this.showToast('请填写证书 PEM', 'warning'); return; }
+    if (!this._certEditId && !keyPem) { setStatus('请粘贴或上传私钥 PEM', true); this.showToast('请填写私钥 PEM', 'warning'); return; }
+    const payload = { name: name, domain: domain };
+    if (certPem) payload.cert_pem = certPem;
+    if (keyPem) payload.key_pem = keyPem;
+    const btn = document.getElementById('certSaveBtn');
+    if (btn) btn.disabled = true;
+    setStatus('保存中…');
+    try {
+      if (this._certEditId) {
+        await this.api('PUT', '/api/admin/certs/' + encodeURIComponent(this._certEditId), payload);
+      } else {
+        await this.api('POST', '/api/admin/certs', payload);
+      }
+      this.showToast(this._certEditId ? '证书已更新' : '证书已保存', 'success');
+      this.resetCertForm();
+      this.loadAdminCerts();
+    } catch (e) {
+      setStatus((e && e.message) || '保存失败', true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  },
+
+  deleteCert(id) {
+    const c = (this._certs || []).find(x => String(x.id) === String(id)) || {};
+    this.showConfirm('确定删除证书「' + (c.name || ('#' + id)) + '」吗？删除后相关下载与使用将失效。', () => {
+      this.api('DELETE', '/api/admin/certs/' + encodeURIComponent(id)).then(() => {
+        this.showToast('证书已删除', 'success');
+        if (String(this._certEditId) === String(id)) this.resetCertForm();
+        this.loadAdminCerts();
+      }).catch(() => {});
+    }, '删除证书', true);
   },
 
   // —— FRPS 控制 ——

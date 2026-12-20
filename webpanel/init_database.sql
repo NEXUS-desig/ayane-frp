@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS tunnels (
     local_port INT NOT NULL,
     remote_port INT NOT NULL,
     use_encryption BOOLEAN DEFAULT FALSE,
+    proxy_protocol VARCHAR(8) DEFAULT '',
     custom_domain VARCHAR(255) DEFAULT NULL,
     backup_node_id VARCHAR(64) DEFAULT NULL,
     status VARCHAR(20) DEFAULT 'stopped',
@@ -77,6 +78,15 @@ CREATE TABLE IF NOT EXISTS nodes (
     approved TINYINT DEFAULT 0,
     is_donated TINYINT DEFAULT 0,
     audit_status VARCHAR(16) DEFAULT 'pending',
+    description TEXT,
+    region VARCHAR(64) DEFAULT '',
+    bandwidth_mbps INT DEFAULT 0,
+    admin_port INT DEFAULT 0,
+    allowed_ports VARCHAR(255) DEFAULT '',
+    expires_at VARCHAR(32) DEFAULT '',
+    is_overseas TINYINT DEFAULT 0,
+    latency_ms DOUBLE,
+    latency_checked_at VARCHAR(32) DEFAULT '',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_node_id (node_id),
@@ -99,6 +109,28 @@ CREATE TABLE IF NOT EXISTS node_stats (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_node_id (node_id),
     INDEX idx_created_at (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 节点安装票据（管理员生成的限时下载链接）
+CREATE TABLE IF NOT EXISTS node_install_tickets (
+    token VARCHAR(128) PRIMARY KEY,
+    params_json TEXT NOT NULL,
+    created_at VARCHAR(32) DEFAULT '',
+    expires_at VARCHAR(32) DEFAULT '',
+    created_by VARCHAR(100) DEFAULT '',
+    used_at VARCHAR(32) DEFAULT NULL,
+    INDEX idx_install_tickets_expires (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- SSL 证书管理（PEM 文件存放于 CERTS_DIR）
+CREATE TABLE IF NOT EXISTS certificates (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100) DEFAULT '',
+    domain VARCHAR(255) DEFAULT '',
+    cert_path VARCHAR(500) DEFAULT '',
+    key_path VARCHAR(500) DEFAULT '',
+    created_at VARCHAR(32) DEFAULT '',
+    updated_at VARCHAR(32) DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 插入默认面板配置（不预置弱口令/弱 Token：FRP Token 留空时由面板首次生成并写回 .env）

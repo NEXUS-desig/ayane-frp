@@ -6,13 +6,18 @@ from flask import Blueprint, Response, request, jsonify, session
 
 from app.database import db
 from config import config
+from ..services import install_ticket_service
 from ..services.node_service import node_service
+from ..services.node_features import (
+    normalize_admin_port, normalize_allowed_ports, normalize_bandwidth_mbps,
+    normalize_expires_at, normalize_is_overseas, normalize_region,
+)
 from ..services.node_guards import (
     _check_registration_rate, _client_ip, _rate_limited_response, _safe_frp_token,
     _validate_host, _validate_name, _validate_panel, _validate_port,
 )
 from ..script_templates import render as render_script
-from .helpers import fail, login_required, admin_required
+from .helpers import fail, login_required, admin_required, xrw_required
 
 bp = Blueprint("api_node", __name__)
 
@@ -133,14 +138,19 @@ def register_node():
         if retry_after:
             return _rate_limited_response(retry_after)
 
-    success, message, node_token = node_service.register_node(node_id, {
+    payload = {
         "name": (data.get("name") or "").strip()[:100],
         "host": str(host).strip(),
         "port": port,
         "auth_token": data.get("auth_token", ""),
         "donated_by": (data.get("donated_by") or data.get("name") or "匿名").strip()[:100],
         "node_token": data.get("node_token", ""),
-    })
+    }
+    for key in ("region", "bandwidth_mbps", "admin_port", "allowed_ports",
+                "expires_at", "is_overseas"):
+        if key in data:
+            payload[key] = data.get(key)
+    success, message, node_token = node_service.register_node(node_id, payload)
     if success:
         node = node_service.get_node_by_id(node_id) or {}
         return jsonify({"success": True, "node_id": node_id,
@@ -287,21 +297,46 @@ def update_node_name(node_id):
 
 
 
-def _install_params():
-    """解析并校验安装脚本参数；返回 (mapping, error)。"""
-    raw_name = request.args.get("name") or ""
-    raw_host = request.args.get("host") or ""
-    raw_port = request.args.get("port") or "7000"
-    raw_panel_arg = (request.args.get("panel") or "").strip()
+def _install_params(source=None):
+    """解析并校验安装脚本参数；返回 (mapping, error)。
+
+    source 默认取查询串（request.args）；管理员生成安装票据时传入 JSON 字典。
+    """
+    source = request.args if source is None else source
+
+    def _arg(key, default=""):
+        try:
+            value = source.get(key)
+        except Exception:  # noqa: BLE001
+            value = None
+        return default if value is None else value
+
+    raw_name = str(_arg("name", ""))
+    raw_host = str(_arg("host", ""))
+    raw_port = _arg("port", "7000")
+    raw_panel_arg = str(_arg("panel", "")).strip()
     raw_panel = raw_panel_arg or config.PUBLIC_PANEL_URL or request.host_url.rstrip("/")
-    raw_speed = (request.args.get("speed") or "").strip()
-    raw_ipv6 = (request.args.get("ipv6") or "auto").strip().lower()
+    raw_speed = str(_arg("speed", "")).strip()
+    raw_ipv6 = str(_arg("ipv6", "auto")).strip().lower()
+    raw_region = _arg("region", "")
+    raw_bandwidth = _arg("bandwidth_mbps", 0)
+    raw_admin_port = _arg("admin_port", 0)
+    raw_allowed_ports = _arg("allowed_ports", "")
+    raw_expires = _arg("expires_at", "")
+    raw_overseas = _arg("is_overseas", 0)
 
     try:
         name = _validate_name(raw_name)
         host = _validate_host(raw_host)
         port = _validate_port(raw_port)
         panel = _validate_panel(raw_panel)
+        region = normalize_region(raw_region)
+        bandwidth_mbps = normalize_bandwidth_mbps(raw_bandwidth)
+        admin_port = normalize_admin_port(raw_admin_port)
+        allowed_ports = normalize_allowed_ports(
+            raw_allowed_ports, node_service.parse_port_spec)
+        expires_at = normalize_expires_at(raw_expires)
+        is_overseas = normalize_is_overseas(raw_overseas)
     except ValueError as exc:
         return None, str(exc)
 
@@ -339,16 +374,106 @@ def _install_params():
         "TOKEN": token,
         "VHOST_HTTP_PORT": _vhost_port(getattr(config, "VHOST_HTTP_PORT", 80)),
         "VHOST_HTTPS_PORT": _vhost_port(getattr(config, "VHOST_HTTPS_PORT", 443)),
+        "REGION": region,
+        "BANDWIDTH_MBPS": str(bandwidth_mbps),
+        "ADMIN_PORT": str(admin_port),
+        "ALLOWED_PORTS": allowed_ports,
+        "EXPIRES_AT": expires_at,
+        "IS_OVERSEAS": str(is_overseas),
     }, None
 
 
-@bp.route("/api/nodes/donate-install.sh")
-@admin_required
-def donate_install_script():
-    """生成捐赠节点一键安装脚本（Linux / bash）。"""
+def _params_from_mapping(mapping):
+    """把 _install_params 的映射还原为票据可持久化的规范化参数。"""
+    return {
+        "panel": mapping["PANEL"],
+        "name": mapping["NAME"],
+        "host": mapping["HOST"],
+        "port": int(mapping["PORT"]),
+        "speed": int(mapping["SPEED"]),
+        "ipv6": mapping["IPV6"],
+        "region": mapping["REGION"],
+        "bandwidth_mbps": int(mapping["BANDWIDTH_MBPS"]),
+        "admin_port": int(mapping["ADMIN_PORT"]),
+        "allowed_ports": mapping["ALLOWED_PORTS"],
+        "expires_at": mapping["EXPIRES_AT"],
+        "is_overseas": int(mapping["IS_OVERSEAS"]),
+    }
+
+
+def _admin_session_error():
+    """无票据时的管理员会话校验；通过返回 None，否则返回错误响应。"""
+    if "username" not in session:
+        return fail("未登录", 401)
+    from ..services.user_service import user_service as _us
+    until = _us.banned_until(session["username"])
+    if until:
+        session.clear()
+        return fail("账号因流量风控被临时限制至 %s" % until, 403, code="BANNED")
+    if not _us.is_admin(session["username"]):
+        return fail("权限不足", 403)
+    return None
+
+
+def _install_mapping_or_error():
+    """票据优先（免登录、限时）；无票据时回退管理员会话（兼容旧入口）。"""
+    ticket_token = (request.args.get("ticket") or "").strip()
+    if ticket_token:
+        row = install_ticket_service.get_ticket(ticket_token)
+        if not row:
+            return None, fail("安装票据无效或已过期", 403, code="TICKET_INVALID")
+        stored = install_ticket_service.parse_params(row)
+        if stored is None:
+            return None, fail("安装票据数据损坏", 403, code="TICKET_INVALID")
+        mapping, error = _install_params(stored)
+        if error:
+            return None, fail(error, 500 if "DEFAULT_AUTH_TOKEN" in error else 400)
+        install_ticket_service.mark_used(ticket_token)
+        return mapping, None
+
+    auth_error = _admin_session_error()
+    if auth_error is not None:
+        return None, auth_error
     mapping, error = _install_params()
     if error:
+        return None, fail(error, 500 if "DEFAULT_AUTH_TOKEN" in error else 400)
+    return mapping, None
+
+
+@bp.route("/api/admin/donation-ticket", methods=["POST"])
+@admin_required
+@xrw_required
+def create_donation_ticket():
+    """管理员生成带预填参数的限时安装票据（无需登录即可下载脚本）。"""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return fail("请求体必须为 JSON 对象", 400)
+    mapping, error = _install_params(data)
+    if error:
         return fail(error, 500 if "DEFAULT_AUTH_TOKEN" in error else 400)
+    params = _params_from_mapping(mapping)
+    try:
+        info = install_ticket_service.create_ticket(
+            params, session.get("username", ""))
+    except Exception as exc:  # noqa: BLE001
+        print("[!] 创建安装票据失败: %s" % exc)
+        return fail("创建安装票据失败", 500)
+    token = info["ticket"]
+    return jsonify({
+        "success": True,
+        "ticket": token,
+        "expires_at": info["expires_at"],
+        "url": "/api/nodes/donate-install.sh?ticket=%s" % token,
+        "ps1_url": "/api/nodes/donate-install.ps1?ticket=%s" % token,
+    })
+
+
+@bp.route("/api/nodes/donate-install.sh")
+def donate_install_script():
+    """生成捐赠节点一键安装脚本（Linux / bash）：有效票据或管理员会话。"""
+    mapping, error_resp = _install_mapping_or_error()
+    if error_resp is not None:
+        return error_resp
 
     from ..script_templates import load as load_script
     client_py = _load_embedded_client()
@@ -377,12 +502,11 @@ def donate_install_script():
 
 
 @bp.route("/api/nodes/donate-install.ps1")
-@admin_required
 def donate_install_ps1():
-    """生成捐赠节点一键安装脚本（Windows / PowerShell）。"""
-    mapping, error = _install_params()
-    if error:
-        return fail(error, 500 if "DEFAULT_AUTH_TOKEN" in error else 400)
+    """生成捐赠节点一键安装脚本（Windows / PowerShell）：有效票据或管理员会话。"""
+    mapping, error_resp = _install_mapping_or_error()
+    if error_resp is not None:
+        return error_resp
     script = render_script("node_install.ps1", mapping)
     return Response(script, mimetype="text/plain", headers={
         "Content-Disposition": 'attachment; filename="cloudfrp-node-install.ps1"',
@@ -395,9 +519,7 @@ def donate_install_ps1():
 @admin_required
 def update_node_meta(node_id):
     data = request.get_json(silent=True) or {}
-    success, message = node_service.update_meta(
-        node_id, data.get("description", ""), data.get("allowed_ports", ""),
-        session["username"])
+    success, message = node_service.update_meta(node_id, data, session["username"])
     return jsonify({"success": success, "message": message}), (200 if success else 400)
 
 

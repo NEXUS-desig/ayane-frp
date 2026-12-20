@@ -14,6 +14,13 @@ FRPS_PORT='@@PORT@@'
 FRPS_TOKEN='@@TOKEN@@'
 FRPS_VHOST_HTTP='@@VHOST_HTTP_PORT@@'
 FRPS_VHOST_HTTPS='@@VHOST_HTTPS_PORT@@'
+# 节点元信息（面板策略/展示字段，写入 node.env 供客户端注册时上报）
+NODE_REGION='@@REGION@@'
+BANDWIDTH_MBPS='@@BANDWIDTH_MBPS@@'
+ADMIN_PORT='@@ADMIN_PORT@@'
+ALLOWED_PORTS='@@ALLOWED_PORTS@@'
+EXPIRES_AT='@@EXPIRES_AT@@'
+IS_OVERSEAS='@@IS_OVERSEAS@@'
 FRP_VER="0.61.0"
 
 ETC_DIR=/etc/cloudfrp
@@ -160,6 +167,37 @@ validate_vhost_port() {
 FRPS_VHOST_HTTP=$(validate_vhost_port "VHOST HTTP 端口" "$FRPS_VHOST_HTTP")
 FRPS_VHOST_HTTPS=$(validate_vhost_port "VHOST HTTPS 端口" "$FRPS_VHOST_HTTPS")
 [ -n "$FRPS_TOKEN" ] || die "FRP Token 为空，请回到面板重新生成安装脚本"
+
+# ── 节点元信息清洗：去除换行/引号/命令替换字符，数值做范围钳制 ──────────────
+sanitize_text() {
+  local value="$1" maxlen="$2"
+  printf '%s' "$value" \
+    | tr -d '\r\n"'"'"'\\`$' \
+    | cut -c "1-${maxlen}" \
+    | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+}
+sanitize_uint() {
+  local value="$1" default="$2" max="$3"
+  case "$value" in ''|*[!0-9]*) value="$default" ;; esac
+  [ -n "$value" ] || value="$default"
+  if [ -n "$max" ] && [ "$value" -gt "$max" ]; then value="$max"; fi
+  printf '%s' "$value"
+}
+sanitize_port_list() {
+  printf '%s' "$1" | tr -cd '0-9,\-' | cut -c1-256
+}
+sanitize_date() {
+  printf '%s' "$1" | tr -cd '0-9:TZ +-.' | cut -c1-32
+}
+NODE_REGION=$(sanitize_text "$NODE_REGION" 64)
+BANDWIDTH_MBPS=$(sanitize_uint "$BANDWIDTH_MBPS" 0 1000000)
+ADMIN_PORT=$(sanitize_uint "$ADMIN_PORT" 0 65535)
+ALLOWED_PORTS=$(sanitize_port_list "$ALLOWED_PORTS")
+EXPIRES_AT=$(sanitize_date "$EXPIRES_AT")
+case "$IS_OVERSEAS" in 1|true|TRUE|yes|YES|on|ON) IS_OVERSEAS=1 ;; *) IS_OVERSEAS=0 ;; esac
+if [ -n "$ALLOWED_PORTS" ]; then
+  log "面板端口策略：允许端口 ${ALLOWED_PORTS}（由面板分配与校验，本脚本继续安装）"
+fi
 
 # 配置/状态目录必须在写入 marker、下载 frps 之前就存在（set -e 下 touch 不会自己建目录）
 install -d -m 0755 "$ETC_DIR" "$STATE_DIR" /opt/cloudfrp
@@ -657,6 +695,12 @@ fi
   printf 'CLOUDFRP_INTERVAL="10"\n'
   printf 'CLOUDFRP_VHOST_HTTP_PORT="%s"\n' "$FRPS_VHOST_HTTP"
   printf 'CLOUDFRP_VHOST_HTTPS_PORT="%s"\n' "$FRPS_VHOST_HTTPS"
+  printf 'CLOUDFRP_REGION="%s"\n' "$NODE_REGION"
+  printf 'CLOUDFRP_BANDWIDTH_MBPS="%s"\n' "$BANDWIDTH_MBPS"
+  printf 'CLOUDFRP_ADMIN_PORT="%s"\n' "$ADMIN_PORT"
+  printf 'CLOUDFRP_ALLOWED_PORTS="%s"\n' "$ALLOWED_PORTS"
+  printf 'CLOUDFRP_EXPIRES_AT="%s"\n' "$EXPIRES_AT"
+  printf 'CLOUDFRP_IS_OVERSEAS="%s"\n' "$IS_OVERSEAS"
   # frps 始终由独立 systemd 服务托管（或复用系统已有 frps），客户端只负责心跳
   printf 'CLOUDFRP_MANAGE_FRPS="0"\n'
   printf 'CLOUDFRP_STATE_DIR="%s"\n' "$STATE_DIR"
