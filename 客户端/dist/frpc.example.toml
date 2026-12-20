@@ -1,0 +1,16 @@
+# FRP 客户端配置 - ReliablePort-551 (TOML 格式)
+# 服务器节点: 陕西西安电信
+serverAddr = "103.236.71.225"
+serverPort = 10001
+
+# 认证令牌
+auth.token = "3e2f39edbcbbfdf2a8e91ee4260d1dd6"
+user = "useradmin"
+
+[[proxies]]
+name = "ReliablePort-551"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 32327
+transport.useEncryption = false

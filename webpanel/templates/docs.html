@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-type="software" data-radius="sharp">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>使用文档 · 绫音FRP</title>
+<script>
+/* 主题引导：在任何样式应用前设置 data-theme，避免闪色。 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('cf-theme'); } catch (e) { /* 隐私模式 */ }
+  if (t !== 'dark' && t !== 'light') {
+    t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  var m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#0b161a' : '#f7f9f8');
+})();
+</script>
+<meta name="description" content="绫音FRP 使用文档：frpc 安装、frpc.toml 配置、四种协议示例、开机自启与排错。">
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+<meta name="theme-color" content="#f7f9f8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --p-bg: #f7f9f8; --p-surface: #ebf0ee; --p-ink: #06525c; --p-muted: #2f737d;
+    --p-action: #06525c; --p-action-ink: #f7f9f8;
+    --p-card: #ffffff; --p-action-hover: #04444d;
+    --line: color-mix(in oklab, var(--p-ink) 14%, transparent);
+    --font-display: "Reddit Sans", system-ui, sans-serif;
+    --font-text: "Reddit Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  /* ===== 深色主题：墨青底、柔和面板、同一青色系 ===== */
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --p-bg: #0b161a; --p-surface: #182f35; --p-ink: #d3e2e4; --p-muted: #8caab0;
+    --p-action: #56b3bd; --p-action-ink: #04252a;
+    --p-card: #102124; --p-action-hover: #6cc3cb;
+    --line: color-mix(in oklab, var(--p-ink) 14%, transparent);
+  }
+
+  /* ===== 主题切换：仅颜色/透明度参与，≤200ms ===== */
+  html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+    transition: background-color .16s ease, color .16s ease, border-color .16s ease,
+                box-shadow .16s ease, fill .16s ease, stroke .16s ease, opacity .16s ease !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+      transition: none !important;
+    }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  /* ===== 主题切换按钮（页头） ===== */
+  .theme-toggle {
+    width: 40px; height: 40px; flex: none; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--p-card); color: var(--p-ink); cursor: pointer;
+    display: grid; place-items: center;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .theme-toggle:hover { border-color: var(--p-ink); }
+  .theme-toggle:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
+  .theme-toggle svg { width: 17px; height: 17px; }
+  .theme-toggle .tt-moon { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-sun { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-moon { display: block; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: 96px; }
+  html, body { margin: 0; background: var(--p-bg); color: var(--p-ink); }
+  body { font-family: var(--font-text); -webkit-font-smoothing: antialiased; font-size: 14px;
+         display: flex; flex-direction: column; min-height: 100vh;
+         padding-bottom: 116px; }
+  .layout { width: 100%; flex: 1 0 auto; }
+  footer.foot {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    background: color-mix(in oklab, var(--p-bg) 96%, transparent);
+    backdrop-filter: blur(8px);
+    margin-top: 0;
+  }
+  @media (max-width: 640px) { body { padding-bottom: 150px; } }
+
+  header.top {
+    position: sticky; top: 0; z-index: 10; background: color-mix(in oklab, var(--p-bg) 92%, transparent);
+    border-bottom: 1px solid var(--line); backdrop-filter: none;
+  }
+  .top__bar {
+    max-width: 1180px; margin: 0 auto; padding: 0 24px; height: 64px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--p-ink); }
+  img.logo__mark { object-fit: cover; background: none; color: transparent; font-size: 0; }
+  .logo__mark {
+    width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
+    background: var(--p-action); color: var(--p-action-ink); font: 500 11px/1 var(--font-display);
+  }
+  .logo__name { font: 500 16px/1 var(--font-display); letter-spacing: -0.01em; }
+  .top__sp { flex: 1; }
+  .top a.btn {
+    display: inline-flex; align-items: center; height: 40px; padding: 0 16px;
+    border-radius: 6px; font-size: 14px; font-weight: 500; text-decoration: none;
+  }
+  .btn--ghost { color: var(--p-ink); border: 1px solid var(--line); }
+  .btn--ghost:hover { border-color: var(--p-ink); }
+  .btn--primary { background: var(--p-action); color: var(--p-action-ink); border: 1px solid var(--p-action); }
+  .btn--primary:hover { background: var(--p-action-hover); }
+
+  .layout {
+    max-width: 1180px; margin: 0 auto; padding: 48px 24px 96px;
+    display: grid; grid-template-columns: 240px minmax(0, 860px); gap: 56px; justify-content: center;
+  }
+  .toc { position: sticky; top: 96px; align-self: start; }
+  .toc__title { font-size: 12px; color: var(--p-muted); letter-spacing: .02em; margin: 0 0 12px; }
+  .toc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .toc a {
+    display: flex; gap: 10px; align-items: baseline; text-decoration: none;
+    padding: 7px 10px; border-radius: 6px; font-size: 13.5px; color: var(--p-muted);
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .toc a:hover { background: var(--p-surface); color: var(--p-ink); }
+  .toc__num { font: 400 11px/1 var(--font-mono); color: color-mix(in oklab, var(--p-muted) 70%, transparent); }
+
+  article.doc { min-width: 0; }
+  article.doc h1.page-title { font: 500 clamp(30px, 4vw, 40px)/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 8px; }
+  article.doc p.page-sub { color: var(--p-muted); font-size: 16px; margin: 0 0 8px; }
+  article.doc h2 { font: 500 21px/1.3 var(--font-display); letter-spacing: -0.01em; margin: 44px 0 12px; padding-top: 28px; border-top: 1px solid var(--line); }
+  article.doc h2:first-of-type { margin-top: 36px; }
+  article.doc h3 { font-size: 15px; font-weight: 600; margin: 22px 0 8px; }
+  article.doc p, article.doc li { font-size: 14.5px; line-height: 1.85; color: var(--p-muted); }
+  article.doc strong { color: var(--p-ink); font-weight: 500; }
+  article.doc pre {
+    background: var(--p-card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 16px; font: 400 12.5px/1.7 var(--font-mono); color: var(--p-ink);
+    overflow-x: auto; margin: 8px 0 16px;
+  }
+  article.doc code { font-family: var(--font-mono); font-size: 12.5px; background: var(--p-surface); padding: 1px 5px; border-radius: 4px; color: var(--p-ink); }
+  article.doc pre code { background: none; padding: 0; }
+  article.doc table { width: 100%; border-collapse: collapse; margin: 8px 0 18px; font-size: 13.5px; min-width: 520px; }
+  article.doc .table-scroll { overflow-x: auto; margin: 8px 0 18px; }
+  article.doc .table-scroll table { margin: 0; }
+  article.doc th { text-align: left; font-weight: 500; color: var(--p-muted); border-bottom: 1px solid var(--line); padding: 8px 10px; }
+  article.doc td { border-bottom: 1px solid color-mix(in oklab, var(--p-ink) 9%, transparent); padding: 8px 10px; color: var(--p-muted); vertical-align: top; line-height: 1.7; }
+  article.doc td:first-child { color: var(--p-ink); font-family: var(--font-mono); font-size: 12.5px; white-space: nowrap; }
+  article.doc ul, article.doc ol { padding-left: 20px; margin: 0 0 14px; }
+
+  footer.foot { border-top: 1px solid var(--line); padding: 28px 24px; }
+  .foot__in { max-width: 1180px; margin: 0 auto; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--p-muted); }
+  .foot__in a { color: var(--p-muted); }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 28px; }
+    .toc { position: static; border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--p-card); }
+    .toc ul { grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top__bar">
+    <a class="logo" href="/"><img class="logo__mark" src="{{ url_for('static', filename='img/logo-mark.png') }}" alt=""><span class="logo__name">绫音FRP</span></a>
+    <span class="top__sp"></span>
+    <a class="btn btn--ghost" href="{{ url_for('static', filename='client/CloudFRP-Launcher.exe') }}" download>下载客户端</a>
+    {% if username %}
+    <a class="btn btn--primary" href="/dashboard">返回控制台</a>
+    {% else %}
+    <a class="btn btn--ghost" href="/login">登录</a>
+    <a class="btn btn--primary" href="/register">免费注册</a>
+    {% endif %}
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
+      <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+      <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <p class="toc__title">目录</p>
+    <ul>
+<li><a href="#doc-1"><span class="toc__num">01</span>FRP 是怎么工作的</a></li>
+<li><a href="#doc-2"><span class="toc__num">02</span>准备三样东西</a></li>
+<li><a href="#doc-3"><span class="toc__num">03</span>安装客户端</a></li>
+<li><a href="#doc-4"><span class="toc__num">04</span>在面板上创建隧道</a></li>
+<li><a href="#doc-5"><span class="toc__num">05</span>生成 frpc.toml</a></li>
+<li><a href="#doc-6"><span class="toc__num">06</span>四种协议的配置差异</a></li>
+<li><a href="#doc-7"><span class="toc__num">07</span>启动与开机自启</a></li>
+<li><a href="#doc-8"><span class="toc__num">08</span>状态与排错</a></li>
+<li><a href="#doc-9"><span class="toc__num">09</span>安全建议</a></li>
+<li><a href="#doc-10"><span class="toc__num">10</span>积分与会员</a></li>
+<li><a href="#doc-11"><span class="toc__num">11</span>常见问题</a></li>
+    <li><a href="#doc-12"><span class="toc__num">12</span>捐赠节点</a></li>
+    <li><a href="#doc-13"><span class="toc__num">13</span>IPv6 支持</a></li>
+</ul>
+  </nav>
+  <article class="doc">
+    <h1 class="page-title">使用文档</h1>
+    <p class="page-sub">从安装 frpc 到排错，一份按真实配置写的完整指南。</p>
+<h2 id="doc-1">一、FRP 是怎么工作的</h2>
+<p>FRP 由两部分组成：运行在公网节点上的 <code>frps</code>（服务端），和运行在你内网机器上的 <code>frpc</code>（客户端）。frpc 主动连上 frps 并保持一条长连接，公网访客访问节点端口时，frps 通过这条连接把流量转发回你的内网服务。因为连接由内网主动发起，所以内网不需要公网 IP，也不需要路由器端口映射。</p>
+
+<h2 id="doc-2">二、准备三样东西</h2>
+<div class="table-scroll"><table>
+  <thead><tr><th>项目</th><th>在哪拿</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>节点地址</td><td>创建隧道时选择的节点</td><td>形如 <code>203.0.113.10:7000</code>，即 frps 的地址和端口；普通用户的节点页不显示 IP，可在隧道「配置」页查看生成的 frpc.toml</td></tr>
+    <tr><td>Token</td><td>个人中心 → Token</td><td>账号身份凭证，写进 frpc.toml 的 <code>auth.token</code></td></tr>
+    <tr><td>frpc 客户端</td><td>FRP 官方发布页</td><td>选与你系统架构匹配的压缩包（windows / linux / darwin，amd64 / arm64）</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="doc-3">三、安装客户端</h2>
+<p>解压后目录里只需要 <code>frpc</code> 可执行文件（Windows 为 <code>frpc.exe</code>）：</p>
+<pre><code># Linux / macOS
+tar -xzf frpc_linux_amd64.tar.gz
+chmod +x frpc
+./frpc -v          # 能看到版本号即安装成功
+
+# Windows（PowerShell）
+Expand-Archive frpc_windows_amd64.zip -DestinationPath C:\frp
+C:\frp\frpc.exe -v</code></pre>
+<p>客户端只需要能<strong>出站</strong>访问节点的 7000 端口，本机防火墙不需要开放任何入站端口。</p>
+
+<h2 id="doc-4">四、在面板上创建隧道</h2>
+<p>进入"隧道列表 → 创建隧道"，各字段含义：</p>
+<div class="table-scroll"><table>
+  <thead><tr><th>字段</th><th>怎么填</th><th>示例</th></tr></thead>
+  <tbody>
+    <tr><td>名称</td><td>便于识别的英文名，同一账号内不要重复</td><td><code>minecraft</code></td></tr>
+    <tr><td>类型</td><td>按内网服务使用的协议选择 TCP / UDP / HTTP / HTTPS</td><td><code>tcp</code></td></tr>
+    <tr><td>本地地址</td><td>frpc 所在机器访问该服务的地址；服务在同一台机器就用 127.0.0.1</td><td><code>127.0.0.1</code></td></tr>
+    <tr><td>本地端口</td><td>内网服务实际监听的端口</td><td><code>25565</code></td></tr>
+    <tr><td>远程端口</td><td>公网访问用的端口；留空由面板分配一个未被占用的</td><td><code>60255</code></td></tr>
+    <tr><td>节点</td><td>选择承载该隧道的节点（自动 = 默认节点），列表中标注在线状态</td><td><code>自动</code></td></tr>
+    <tr><td>自定义域名</td><td>仅 HTTP / HTTPS 隧道有效：把域名 A 记录指向节点后填写</td><td><code>app.example.com</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="doc-5">五、生成 frpc.toml</h2>
+<p>创建完成后点"配置"：可复制完整 frpc.toml，也可直接点<b>下载一键安装脚本</b>——在服务器上以 <code>sudo bash 脚本名.sh</code> 运行，会自动写入 /etc/frp/frpc.toml、注册 frpc systemd 服务并启动。手动安装时把配置保存为 <code>frpc.toml</code>（与 frpc 可执行文件放同一目录）：</p>
+<pre><code>serverAddr = "203.0.113.10"      # 节点地址
+serverPort = 7000                # 节点 frps 端口
+auth.token = "你的Token"          # 个人中心里复制
+transport.tls.enable = true      # frpc 与节点之间启用 TLS
+
+[[proxies]]
+name = "minecraft"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 25565
+remotePort = 60255</code></pre>
+<p>字段说明：<code>serverAddr</code>/<code>serverPort</code> 指向节点；<code>auth.token</code> 必须与账号一致，否则连接会被立刻断开；<code>transport.tls.enable</code> 建议保持开启；<code>[[proxies]]</code> 段每段代表一条隧道，多条隧道就写多段，<strong>拼接多个段时不要重复写 serverAddr 等全局字段</strong>。</p>
+
+<h2 id="doc-6">六、四种协议的配置差异</h2>
+<h3>TCP：SSH、RDP、Minecraft、数据库</h3>
+<pre><code>[[proxies]]
+name = "ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 60022
+# 访问：ssh -p 60022 用户名@节点地址</code></pre>
+<h3>UDP：DNS、游戏联机端口</h3>
+<pre><code>[[proxies]]
+name = "game-udp"
+type = "udp"
+localIP = "127.0.0.1"
+localPort = 19132
+remotePort = 60132</code></pre>
+<h3>HTTP：Web 服务（可用自定义域名）</h3>
+<pre><code>[[proxies]]
+name = "web"
+type = "http"
+localIP = "127.0.0.1"
+localPort = 8080
+customDomains = ["app.example.com"]   # 需先把域名解析到节点
+# 访问：http://app.example.com</code></pre>
+<p>HTTP 隧道不占用远程端口，靠 Host 头区分不同隧道；域名需要在你自己的 DNS 服务商处添加 A 记录指向节点地址。</p>
+<h3>HTTPS：需要 TLS 的 Web 服务</h3>
+<pre><code>[[proxies]]
+name = "web-tls"
+type = "https"
+localIP = "127.0.0.1"
+localPort = 8443
+customDomains = ["secure.example.com"]</code></pre>
+
+<h2 id="doc-7">七、启动与开机自启</h2>
+<p>先在前台启动确认能连上，再把输出里出现 <code>start proxy success</code> 的提示视为隧道已通：</p>
+<pre><code>./frpc -c frpc.toml
+# 成功时你会看到：
+# login to server success, get run id [...]
+# [minecraft] start proxy success</code></pre>
+<h3>Linux 开机自启（systemd）</h3>
+<pre><code>sudo tee /etc/systemd/system/frpc.service &lt;&lt;'EOF'
+[Unit]
+Description=frpc client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/frp
+ExecStart=/opt/frp/frpc -c /opt/frp/frpc.toml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now frpc
+journalctl -u frpc -f      # 查看日志</code></pre>
+<h3>Windows 开机自启</h3>
+<p>把 <code>frpc.exe -c frpc.toml</code> 写进一个 .bat，用"任务计划程序"创建"登录时"触发的任务，工作目录设为 frpc 所在目录即可；不需要任何端口放行。</p>
+
+<h2 id="doc-8">八、状态与排错</h2>
+<div class="table-scroll"><table>
+  <thead><tr><th>现象</th><th>原因</th><th>处理</th></tr></thead>
+  <tbody>
+    <tr><td>隧道一直"离线"</td><td>frpc 未运行，或根本没连上节点</td><td>看 frpc 终端输出；确认 serverAddr 与 serverPort 正确</td></tr>
+    <tr><td><code>token in login doesn't match</code></td><td>auth.token 不匹配</td><td>个人中心重新复制 Token，注意不要多加空格</td></tr>
+    <tr><td><code>port already used</code></td><td>远程端口被别人的隧道占用</td><td>远程端口留空让面板重新分配，或换一个端口</td></tr>
+    <tr><td><code>connection refused</code> / 超时</td><td>本机服务没起、本地端口写错，或机器出站被拦</td><td>先在 frpc 所在机器上 <code>curl 127.0.0.1:端口</code> 自测</td></tr>
+    <tr><td>公网能连但打不开服务</td><td>HTTP 隧道域名未解析，或本地服务只监听 127.0.0.1 之外的地址</td><td>检查 DNS；确认服务 <code>监听地址</code></td></tr>
+    <tr><td>频繁掉线</td><td>网络抖动，或用了休眠的机器</td><td>systemd 已配置 Restart=always；避免客户端所在机器休眠</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="doc-9">九、安全建议</h2>
+<ul>
+  <li>保持 <code>transport.tls.enable = true</code>；Token 等同于密码，不要截图或分享</li>
+  <li>只暴露确实需要的端口；SSH 建议改密钥登录并限制来源 IP</li>
+  <li>frps 的管理端口与面板端口不要暴露到公网，或用防火墙白名单</li>
+  <li>注销或停用隧道后，记得同步停掉本机 frpc，避免残留连接</li>
+</ul>
+
+<h3>高风险操作与邮箱验证</h3>
+<p>注销账户、停止所有隧道、重新生成 Token 属于高风险操作，执行前需要输入发送到账号邮箱的 6 位验证码（10 分钟内有效、仅一次）。请先在个人中心绑定邮箱；管理员在 <code>webpanel/.env</code> 中配置 SMTP（QQ 邮箱：<code>smtp.qq.com</code>，端口 <code>465</code>，<code>SMTP_PASS</code> 填邮箱授权码）后重启即可启用。</p>
+
+<h2 id="doc-10">十、积分与会员</h2>
+<p>每日签到获得 1–2000 积分，管理员发放的兑换码可直接兑换积分。积分在"积分商城"兑换会员：一次性扣除对应积分，会员按等级天数计算到期，到期后自动回到免费档。各等级能开的隧道数、节点数、域名数和带宽以积分商城页的权益表为准。</p>
+
+<h2 id="doc-11">十一、常见问题</h2>
+<h3>多条隧道要开多个 frpc 进程吗？</h3>
+<p>不需要。同一个 frpc.toml 里写多个 <code>[[proxies]]</code> 段，一个进程即可同时维持所有隧道。</p>
+<h3>能同时连两个节点吗？</h3>
+<p>可以：复制一份 frpc.toml，改成另一个节点的 serverAddr / serverPort，再写对应的 proxy 段，用不同的配置文件分别启动即可。</p>
+<h3>改了配置怎么生效？</h3>
+<p>修改 frpc.toml 后重启 frpc：<code>systemctl restart frpc</code>（Linux）或关闭窗口重新运行（Windows）。</p>
+<h3>面板里删了隧道，公网还能访问吗？</h3>
+<p>frpc 与 frps 的连接断开后即不可访问；保险起见，编辑本地 frpc.toml 删掉对应段并重启 frpc。</p>
+
+<h2 id="doc-12">十二、捐赠节点</h2>
+<p>节点捐赠由管理员统一管理。如果你有一台有空闲带宽的公网服务器，请联系管理员；管理员会在后台「捐赠节点」页生成安装脚本并审核节点，审核通过后节点才会对用户可见。</p>
+<h3>接入步骤</h3>
+<ol>
+  <li>管理员在后台「捐赠节点 → 一键安装」填面板地址、节点名称、限速与 IPv6 模式，下载安装脚本</li>
+  <li>把脚本上传到节点服务器执行（Linux：<code>sudo bash cloudfrp-node-install.sh</code>；Windows：管理员 PowerShell 运行 <code>.ps1</code>）</li>
+  <li>脚本自动安装 frps、写入配置、注册开机自启、创建系统用户并限速，然后回传账号到后台</li>
+  <li>管理员在后台审核通过后，节点才会被用户选用</li>
+</ol>
+<p>注意：脚本里的面板地址必须是这台服务器能访问到的地址；<code>127.0.0.1</code> 仅当面板与节点在同一台机器上时才可用。</p>
+<p>节点会自动注册、每 30 秒上报一次心跳（CPU、内存、带宽、客户端数）。<b>注册后处于「待审核」状态，管理员在「管理员后台 → 捐赠节点」点击通过后才可被用户选用</b>（防滥用）。卸载执行脚本时加 <code>--uninstall</code>；节点只做转发，不保存任何用户数据。</p>
+  <h2 id="doc-13">十三、IPv6 支持</h2>
+<p>绫音FRP 的隧道与节点接入都支持 IPv6，<b>是否启用由管理员在生成安装脚本时选择</b>。</p>
+
+<h3>安装方式</h3>
+<ul>
+  <li><b>Linux</b>：下载 <code>cloudfrp-node-install.sh</code>，执行 <code>sudo bash cloudfrp-node-install.sh</code></li>
+  <li><b>Windows</b>：下载 <code>cloudfrp-node-install.ps1</code>，在管理员 PowerShell 执行
+      <code>powershell -ExecutionPolicy Bypass -File cloudfrp-node-install.ps1</code></li>
+  <li>脚本不会创建面板账号或 SSH 账号，也不会输出任何密码</li>
+  <li>Linux 会创建一个无密码、不可登录的 <code>cfrp_xxx</code> 系统用户，frps 以它运行，
+      <code>tc</code> 按 UID 限制出站带宽</li>
+  <li>Windows 不做节点侧限速，限速由面板生成的 frpc 配置里
+      <code>transport.bandwidthLimit</code> 生效</li>
+  <li>Windows 脚本会注册 <code>CloudFRP-Frps</code> 服务；若装有 Python，还会注册心跳计划任务</li>
+</ul>
+
+<h3>三种模式</h3>
+<table>
+  <tr><th>模式</th><th>行为</th><th>适用场景</th></tr>
+  <tr><td>自动（默认）</td><td>IPv6 优先：有 IPv6 就绑 <code>::</code>（双栈）；启动失败或没有 IPv6 时自动回退 <code>0.0.0.0</code></td><td>大多数情况，推荐</td></tr>
+  <tr><td>仅 IPv6</td><td>frps 的 <code>bindAddr</code> 固定为 <code>"::"</code>，不回退</td><td>确认机器是纯 IPv6 / 双栈</td></tr>
+  <tr><td>仅 IPv4</td><td><code>bindAddr = "0.0.0.0"</code></td><td>机房不支持 IPv6 或排查问题</td></tr>
+</table>
+
+<h3>支持的范围</h3>
+<ul>
+  <li><b>节点监听</b>：frps 可用 <code>::</code> 同时接受 IPv4 / IPv6 客户端</li>
+  <li><b>节点地址</b>：注册与展示支持 IPv6 字面量（如 <code>2001:db8::1</code>）</li>
+  <li><b>frpc 连接</b>：生成的配置里 <code>serverAddr</code> 可填 IPv6</li>
+  <li><b>被穿透服务</b>：隧道「本地地址」可填 IPv6，如 <code>::1</code>、<code>2001:db8::5</code></li>
+  <li><b>面板地址</b>：安装脚本的 <code>--panel</code> 支持 <code>http://[2001:db8::1]:3592</code></li>
+</ul>
+
+<h3>注意事项</h3>
+<ul>
+  <li><b>安全提示</b>：启用 IPv6 前请确认节点内核已修复 <a href="https://osv.dev/vulnerability/CVE-2026-139281" target="_blank" rel="noopener">CVE-2026-139281</a>
+      （IPv6 conntrack 重组缺陷，CVSS 9.1，可绕过有状态防火墙）。修复版本：5.10.275 / 5.15.226 / 6.1.193 / 6.6.163 / 6.12.119 / 6.18.65 / 7.3.6。
+      未修复时可选择「仅 IPv4」，或临时 <code>sysctl -w net.ipv6.conf.all.disable_ipv6=1</code>。</li>
+  <li>云服务器需在安全组 / 防火墙同时放行 IPv6 的 7000 端口。</li>
+  <li>运营商给的多为动态 IPv6 前缀，前缀变化后建议重新执行安装脚本或用域名代替。</li>
+  <li>限流与封禁对 IPv6 按 <code>/64</code> 聚合，同一网段换地址无法绕过。</li>
+  <li>面板自身如需 IPv6 访问，在 <code>.env</code> 设置 <code>PANEL_HOST=::</code>。</li>
+  <li>脚本仍可用环境变量 <code>IPV4_ONLY=1</code> 强制只监听 IPv4。</li>
+</ul>
+
+<p>IPv6 未启用不影响 IPv4 使用；两者可同时工作。</p>
+</article>
+</div>
+
+<footer class="foot">
+  <div class="foot__in">
+    <span>&copy; 2026 绫音FRP · 基于开源 frp 构建</span>
+    <span><a href="/">首页</a> &nbsp; <a href="/dashboard">控制台</a></span>
+  </div>
+  <div class="foot__in" style="margin-top:8px;justify-content:center;gap:14px;flex-wrap:wrap;">
+    <a href="/terms">服务条款</a>
+    <a href="/content-policy">内容策略</a>
+    <a href="/privacy">隐私政策</a>
+    <a href="/contact">联系方式</a>
+    <a href="/open-source">开源组件</a>
+    <a href="/api-docs">API 文档</a>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+</body>
+</html>

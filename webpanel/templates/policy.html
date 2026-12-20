@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ title }} · 绫音FRP</title>
+<meta name="description" content="{{ title }} — 绫音FRP 内网穿透服务">
+<script>
+  (function(){
+    var k='cf-theme', t=localStorage.getItem(k);
+    if(!t){ t=(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'; }
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    color-scheme: light;
+    --bg:#f7f9f8; --card:#fff; --ink:#06525c; --muted:#2f737d; --faint:#51707a;
+    --line: color-mix(in oklab, var(--ink) 14%, transparent);
+    --action:#06525c; --action-ink:#f7f9f8;
+    --font-display:"Reddit Sans",system-ui,sans-serif;
+    --font-text:"Reddit Sans",system-ui,sans-serif;
+    --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  }
+  [data-theme="dark"]{
+    color-scheme: dark;
+    --bg:#0b161a; --card:#102124; --ink:#d3e2e4; --muted:#8caab0; --faint:#7a9aa0;
+    --line: color-mix(in oklab, var(--ink) 14%, transparent);
+    --action:#56b3bd; --action-ink:#04252a;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:400 15px/1.8 var(--font-text);-webkit-font-smoothing:antialiased;
+       display:flex;flex-direction:column;min-height:100vh;padding-bottom:112px}
+  main.wrap{flex:1 0 auto;width:100%}
+  .foot{position:fixed;left:0;right:0;bottom:0;z-index:60;margin-top:0;
+        background:color-mix(in oklab,var(--bg) 96%,transparent);backdrop-filter:blur(8px)}
+  @media (max-width:640px){body{padding-bottom:150px}}
+  a{color:var(--action);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .top{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:10}
+  .top__bar{max-width:1080px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;gap:14px}
+  .logo{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600;text-decoration:none}
+  .logo img{width:26px;height:26px;border-radius:7px}
+  .sp{flex:1}
+  .btn{display:inline-flex;align-items:center;height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--line);color:var(--ink);font-size:13.5px;font-weight:500;text-decoration:none}
+  .btn:hover{border-color:var(--action);text-decoration:none}
+  .btn--primary{background:var(--action);border-color:var(--action);color:var(--action-ink)}
+  .theme-toggle{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--muted);cursor:pointer;display:grid;place-items:center}
+  .theme-toggle .tt-moon{display:none}
+  [data-theme="dark"] .theme-toggle .tt-sun{display:none}
+  [data-theme="dark"] .theme-toggle .tt-moon{display:block}
+  .wrap{max-width:820px;margin:0 auto;padding:48px 24px 72px}
+  h1{font:600 30px/1.3 var(--font-display);letter-spacing:-.02em;margin:0 0 6px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 34px}
+  h2{font:600 19px/1.4 var(--font-display);margin:34px 0 10px;padding-top:8px}
+  h3{font:600 15.5px/1.5 var(--font-display);margin:22px 0 6px}
+  p{margin:0 0 12px;color:var(--ink)}
+  ul{margin:0 0 14px;padding-left:22px;color:var(--ink)}
+  li{margin:4px 0}
+  code{font-family:var(--font-mono);font-size:.9em;background:color-mix(in oklab,var(--ink) 7%,transparent);padding:1px 5px;border-radius:4px}
+  table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:13.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:500}
+  .note{border-left:3px solid var(--action);padding:8px 14px;background:color-mix(in oklab,var(--action) 6%,var(--card));border-radius:0 8px 8px 0;color:var(--muted);font-size:13.5px;margin:16px 0}
+  .foot{border-top:1px solid var(--line);padding:22px 24px;color:var(--faint);font-size:12.5px;text-align:center}
+  .foot a{color:var(--faint);margin:0 6px}
+  @media (max-width:640px){h1{font-size:24px}.wrap{padding:32px 18px 56px}.top__bar{padding:12px 16px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top__bar">
+    <a class="logo" href="/"><img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt=""><span>绫音FRP</span></a>
+    <span class="sp"></span>
+    <a class="btn" href="/docs">使用文档</a>
+    <a class="btn btn--primary" href="/dashboard">控制台</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换主题">
+      <svg class="tt-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+      <svg class="tt-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>{{ title }}</h1>
+  <p class="sub">{{ subtitle }}</p>
+
+  {% if page == 'terms' %}
+    <h2>服务内容及使用须知</h2>
+    <p>绫音FRP 提供基于 frp 的内网穿透面板服务，包括隧道创建、节点接入、流量统计、积分与会员等功能。用户应：</p>
+    <ul>
+      <li>提供真实、有效的注册与联系方式，不得冒用他人身份；</li>
+      <li>妥善保管账号、密码与 Token，因保管不善造成的损失由用户自行承担；</li>
+      <li>遵守中华人民共和国法律法规及服务器所在地法律；</li>
+      <li>不得利用本服务从事任何违法、侵权或危害网络安全的活动。</li>
+    </ul>
+
+    <h2>免责声明</h2>
+    <ul>
+      <li>本服务按“现状”提供，不对可用性、连续性、无错误作出保证。</li>
+      <li>因网络运营商、云服务商、节点主机故障、不可抗力等导致的中断，本服务不承担赔偿责任。</li>
+      <li>用户通过隧道发布的内容与服务由用户自行负责，本服务不为其背书。</li>
+      <li>因用户违反本条款或相关法律导致的后果，由用户自行承担。</li>
+    </ul>
+
+    <h2>滥用界定</h2>
+    <p>以下行为视为滥用，本服务有权在不事先通知的情况下限制或终止相关账号与服务：</p>
+    <ul>
+      <li>端口扫描、漏洞探测、暴力破解、DDoS/CC 攻击等攻击性行为；</li>
+      <li>搭建钓鱼、诈骗、赌博、色情、盗版、恶意软件分发等违法站点；</li>
+      <li>发送垃圾邮件、批量注册、刷积分/兑换码、绕过限流与验证码；</li>
+      <li>将服务用于跳板、代理池、暗网或其他规避监管的用途；</li>
+      <li>超出套餐额度长期占用带宽、端口或节点资源，影响其他用户。</li>
+    </ul>
+
+    <h2>服务变更、中断或终止</h2>
+    <ul>
+      <li>本服务可能因维护、升级、安全原因临时中断，将尽量提前公告。</li>
+      <li>本服务有权调整功能、价格、额度与节点策略，调整前会在面板公告。</li>
+      <li>用户可随时停止使用并申请注销账号；已消耗的积分与已开通的会员不予退还。</li>
+      <li>因滥用被终止的账号，未使用的积分与权益不予退还。</li>
+    </ul>
+
+  {% elif page == 'content' %}
+    <h2>禁止内容</h2>
+    <p>通过绫音FRP 隧道发布、传输或存储以下内容是被禁止的：</p>
+    <ul>
+      <li>违反法律法规的内容，包括但不限于赌博、诈骗、色情、暴力、恐怖主义；</li>
+      <li>侵犯他人知识产权、隐私权、名誉权的内容；</li>
+      <li>钓鱼页面、恶意软件、木马、勒索软件、漏洞利用工具；</li>
+      <li>垃圾邮件、群发广告、欺诈性投资或兼职信息；</li>
+      <li>涉及未成年人保护、个人信息非法交易的内容；</li>
+      <li>其他危害网络安全、公共利益或他人合法权益的内容。</li>
+    </ul>
+
+    <h2>处置措施</h2>
+    <ul>
+      <li>发现违规内容，本服务可立即停止对应隧道、冻结账号，并保留相关日志。</li>
+      <li>涉嫌违法的，将依法向主管部门报告并配合调查。</li>
+      <li>用户可通过面板「个人中心」或用户 QQ 群举报违规内容。</li>
+    </ul>
+
+  {% elif page == 'privacy' %}
+    <h2>我们收集的信息</h2>
+    <ul>
+      <li>账号信息：用户名、邮箱、密码哈希（bcrypt）、Token；</li>
+      <li>联系方式：QQ、微信、手机号（用户自愿绑定）；</li>
+      <li>实名信息：姓名、身份证后四位、身份证号哈希（不保存完整号码）；</li>
+      <li>使用数据：隧道配置、节点连接、流量统计、签到与积分记录；</li>
+      <li>安全日志：登录时间、IP 地址、请求频率，用于防攻击与审计；</li>
+      <li>流量元数据：为识别滥用，节点可能对隧道连接的 TLS 握手元数据（SNI/ALPN）与载荷熵值做被动检测，仅保存判定结果，不记录、不解密通信内容。</li>
+    </ul>
+
+    <h2>信息用途</h2>
+    <ul>
+      <li>提供、维护与改进服务；</li>
+      <li>身份验证、实名审核与账号安全；</li>
+      <li>防止滥用、攻击与欺诈，包括识别违规的加密代理/VPN 流量；</li>
+      <li>在必要时通过邮箱或绑定联系方式与你沟通。</li>
+    </ul>
+
+    <h2>存储与安全</h2>
+    <ul>
+      <li>密码使用 bcrypt 哈希存储，无法反向还原；</li>
+      <li>身份证号仅保存后四位与哈希，管理后台不展示完整号码；</li>
+      <li>面板启用会话保护、CSRF 校验、限流与上传校验；</li>
+      <li>数据保存在服务提供者的服务器上，我们会定期备份。</li>
+    </ul>
+
+    <h2>信息共享</h2>
+    <p>除法律法规要求、司法机关依法调取或为保护用户与公众安全所必需外，我们不会向第三方出售或共享你的个人信息。</p>
+    <p>完成实名认证时，姓名与身份证号会提交至我们选用的实名核验服务商（如阿里云市场接口）进行一致性核验；核验结果返回后，面板仅保存结果、姓名、证件号后四位与哈希。</p>
+
+    <h2>你的权利</h2>
+    <ul>
+      <li>查询、更正个人资料与联系方式；</li>
+      <li>申请注销账号，注销后相关数据将被删除或匿名化；</li>
+      <li>拒绝非必要的信息收集（部分功能可能因此不可用）。</li>
+    </ul>
+
+  {% elif page == 'contact' %}
+    <h2>联系渠道</h2>
+    <table>
+      <tr><th>渠道</th><th>用途</th></tr>
+      <tr><td>用户 QQ 群</td><td>使用问题、节点反馈、定制会员咨询</td></tr>
+      <tr><td>面板「个人中心」</td><td>修改资料、绑定联系方式、提交实名</td></tr>
+      <tr><td>管理员后台</td><td>节点捐赠、服务器兑换审批（管理员）</td></tr>
+    </table>
+    <p>用户 QQ 群：<a href="https://qm.qq.com/q/54LdZUL3sQ" target="_blank" rel="noopener">点击加入</a></p>
+    <div class="note">请勿在群内发布账号密码、Token、身份证号等敏感信息。涉及账号安全的操作，请通过面板内功能完成。</div>
+
+  {% elif page == 'opensource' %}
+    <h2>开源组件</h2>
+    <p>绫音FRP 基于以下开源项目构建，感谢原作者与社区：</p>
+    <table>
+      <tr><th>组件</th><th>用途</th><th>许可证</th></tr>
+      <tr><td>frp</td><td>内网穿透核心（frps / frpc）</td><td>Apache-2.0</td></tr>
+      <tr><td>Flask</td><td>Web 框架</td><td>BSD-3-Clause</td></tr>
+      <tr><td>Waitress</td><td>WSGI 服务器</td><td>ZPL-2.1</td></tr>
+      <tr><td>SQLite</td><td>默认数据库</td><td>Public Domain</td></tr>
+      <tr><td>PyMySQL</td><td>MySQL 驱动</td><td>MIT</td></tr>
+      <tr><td>bcrypt</td><td>密码哈希</td><td>Apache-2.0</td></tr>
+      <tr><td>Pillow</td><td>头像 / 背景图处理</td><td>HPND</td></tr>
+      <tr><td>egui / eframe</td><td>桌面启动器 UI</td><td>MIT / Apache-2.0</td></tr>
+      <tr><td>Reddit Sans / JetBrains Mono</td><td>界面字体</td><td>OFL-1.1</td></tr>
+    </table>
+    <p>本项目自身代码以 Apache-2.0 许可证开源，详见项目根目录 LICENSE。</p>
+
+  {% elif page == 'api' %}
+    <h2>基本说明</h2>
+    <ul>
+      <li>Base URL：<code>http://面板地址:3592</code></li>
+      <li>认证：登录后使用会话 Cookie；节点心跳使用 <code>node_token</code></li>
+      <li>返回格式：<code>application/json</code></li>
+      <li>错误：<code>{"success": false, "message": "..."}</code> 或 <code>{"error": "..."}</code></li>
+    </ul>
+    <div class="note">所有接口都有频率限制。批量请求会返回 <code>429</code>，频繁触发会临时封禁 IP。</div>
+
+    <h2>用户接口</h2>
+    <table>
+      <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      <tr><td>GET</td><td><code>/api/user-info</code></td><td>当前用户信息</td></tr>
+      <tr><td>GET</td><td><code>/api/tunnels</code></td><td>我的隧道</td></tr>
+      <tr><td>POST</td><td><code>/api/tunnels</code></td><td>创建隧道</td></tr>
+      <tr><td>GET</td><td><code>/api/nodes</code></td><td>可用节点（普通用户隐藏 IP）</td></tr>
+      <tr><td>GET</td><td><code>/api/nodes/stats</code></td><td>节点在线统计</td></tr>
+      <tr><td>POST</td><td><code>/api/checkin</code></td><td>每日签到</td></tr>
+      <tr><td>GET</td><td><code>/api/server-plan</code></td><td>服务器兑换计划与我的订单</td></tr>
+    </table>
+
+    <h2>节点接口</h2>
+    <table>
+      <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      <tr><td>POST</td><td><code>/api/nodes/register</code></td><td>注册 / 更新节点</td></tr>
+      <tr><td>POST</td><td><code>/api/nodes/&lt;id&gt;/heartbeat</code></td><td>上报心跳与流量</td></tr>
+    </table>
+
+    <h2>管理员接口</h2>
+    <table>
+      <tr><th>方法</th><th>路径</th><th>说明</th></tr>
+      <tr><td>GET</td><td><code>/api/admin/users</code></td><td>用户列表</td></tr>
+      <tr><td>GET</td><td><code>/api/admin/donations</code></td><td>捐赠节点</td></tr>
+      <tr><td>GET</td><td><code>/api/admin/server-orders</code></td><td>服务器订单</td></tr>
+      <tr><td>PUT</td><td><code>/api/admin/server-orders/&lt;id&gt;</code></td><td>通过 / 驳回订单</td></tr>
+      <tr><td>GET</td><td><code>/api/admin/backup/download</code></td><td>下载数据库备份</td></tr>
+    </table>
+
+  {% endif %}
+</main>
+
+<footer class="foot">
+  <div>&copy; 2026 绫音FRP · 基于开源 frp 构建</div>
+  <div style="margin-top:8px;">
+    <a href="/terms">服务条款</a>
+    <a href="/content-policy">内容策略</a>
+    <a href="/privacy">隐私政策</a>
+    <a href="/contact">联系方式</a>
+    <a href="/open-source">开源组件</a>
+    <a href="/api-docs">API 文档</a>
+  </div>
+</footer>
+<script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+</body>
+</html>

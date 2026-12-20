@@ -1,0 +1,164 @@
+/* ============================================================
+   CloudFRP — shared design system (theme.css)   v2 "Beam"
+   Single source of truth for color, type, spacing, effects.
+   Every template links this file instead of re-declaring tokens.
+
+   v2 REBRAND:
+     Old palette used #F6821F (Cloudflare brand orange) with a "CF"
+     logo mark — that visually associated the product with Cloudflare.
+     New identity is an FRP-native "tunnel beam": deep navy surfaces
+     with an indigo -> cyan gradient. No third-party brand colors.
+
+   COMPAT: templates historically used three naming conventions
+     home/error : --orange, --bg-primary, --text-primary ...
+     app        : --cf-orange, --cf-bg, --cf-text ...
+     auth       : hard-coded #F6821F hex inline
+   All are aliased here so pages pick up the new palette without
+   rewriting markup. New code should use the canonical --beam-* names.
+   ============================================================ */
+
+/* ---------- design tokens (canonical) ---------- */
+:root {
+  /* brand — FRP-native indigo -> cyan "tunnel beam" */
+  --beam-1: #6366F1;   /* indigo  */
+  --beam-2: #22D3EE;   /* cyan    */
+  --brand: var(--beam-1);
+  --brand-hover: #4F46E5;
+  --brand-light: #818CF8;
+  --beam-gradient: linear-gradient(135deg, #6366F1 0%, #22D3EE 100%);
+
+  /* surfaces — deep navy, cooler than the old #1B1B2F */
+  --bg-primary: #0B1120;
+  --bg-secondary: #0F172A;
+  --bg-tertiary: #111C33;
+
+  /* text */
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  /* borders & glass */
+  --border: rgba(148, 163, 184, 0.14);
+  --border-hover: rgba(148, 163, 184, 0.26);
+  --glass-bg: rgba(148, 163, 184, 0.06);
+  --glass-bg-hover: rgba(148, 163, 184, 0.10);
+  --glass-border: rgba(148, 163, 184, 0.16);
+  --glass-blur: blur(20px);
+
+  /* accents */
+  --accent-cyan: #22D3EE;
+  --accent-green: #34D399;
+  --accent-red: #F87171;
+  --accent-amber: #FBBF24;
+  --accent-pink: #F472B6;
+
+  /* gradients */
+  --gradient-orange: var(--beam-gradient);   /* legacy name -> new beam */
+  --gradient-hero: var(--beam-gradient);
+  --gradient-accent: linear-gradient(135deg, #6366F1 0%, #22D3EE 100%);
+
+  /* radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius: 12px;
+
+  /* shadows (tinted to the navy surface) */
+  --shadow-sm: 0 2px 10px rgba(2, 6, 23, 0.35);
+  --shadow-md: 0 4px 24px rgba(2, 6, 23, 0.45);
+  --shadow-lg: 0 10px 48px rgba(2, 6, 23, 0.55);
+  --shadow-glow: 0 0 60px -12px rgba(99, 102, 241, 0.40);
+
+  /* motion */
+  --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* legacy alias — home/error used --orange, app used --cf-*.
+     Both now resolve to the beam gradient so old markup recolors. */
+  --orange: var(--brand);
+  --orange-hover: var(--brand-hover);
+  --orange-light: var(--brand-light);
+  --orange-dark: var(--brand-hover);
+  --orange-glow: rgba(99, 102, 241, 0.28);
+  --cf-orange: var(--brand);
+  --cf-gradient: var(--beam-gradient);
+  --cf-bg: var(--bg-primary);
+  --cf-bg2: var(--bg-secondary);
+  --cf-card: var(--glass-bg);
+  --cf-text: var(--text-primary);
+  --cf-text2: var(--text-secondary);
+  --cf-text3: var(--text-muted);
+  --cf-border: var(--border);
+  --cf-input: rgba(148, 163, 184, 0.08);
+  --cf-success: var(--accent-green);
+  --cf-error: var(--accent-red);
+  --cf-warning: var(--accent-amber);
+  --cf-radius: var(--radius-sm);
+  --cf-sidebar: var(--bg-secondary);
+}
+
+/* ---------- light theme (app.html data-theme="light") ---------- */
+[data-theme="light"] {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #eef2f7;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-hover: rgba(15, 23, 42, 0.16);
+  --glass-bg: rgba(15, 23, 42, 0.03);
+  --glass-bg-hover: rgba(15, 23, 42, 0.06);
+  --glass-border: rgba(15, 23, 42, 0.10);
+  --shadow-glow: 0 0 60px -12px rgba(99, 102, 241, 0.30);
+  --cf-bg: var(--bg-primary);
+  --cf-bg2: var(--bg-secondary);
+  --cf-card: #ffffff;
+  --cf-text: var(--text-primary);
+  --cf-text2: var(--text-secondary);
+  --cf-text3: var(--text-muted);
+  --cf-border: var(--border);
+  --cf-input: #f1f5f9;
+  --cf-sidebar: #ffffff;
+}
+
+/* ---------- base ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+               'Microsoft YaHei', sans-serif;
+  color: var(--text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a { color: var(--brand); text-decoration: none; }
+img, svg { display: block; max-width: 100%; }
+input, select, textarea, button { font-family: inherit; font-size: inherit; }
+::placeholder { color: var(--text-muted); }
+
+/* ---------- scrollbar ---------- */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-hover); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand); }
+
+/* ---------- selection ---------- */
+::selection { background: var(--beam-1); color: #fff; }
+
+/* ---------- shared utilities ---------- */
+.gradient-text {
+  background: var(--beam-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+}
