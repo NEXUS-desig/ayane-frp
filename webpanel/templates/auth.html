@@ -14,47 +14,45 @@
   }
   document.documentElement.setAttribute('data-theme', t);
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute('content', t === 'dark' ? '#0b161a' : '#f7f9f8');
+  if (m) m.setAttribute('content', t === 'dark' ? '#131514' : '#faf9f7');
 })();
 </script>
 <link rel="icon" href="{{ url_for('static', filename='img/favicon.png') }}" type="image/png">
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
-<meta name="theme-color" content="#f7f9f8">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Reddit+Sans:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#faf9f7">
 <style>
   :root {
     color-scheme: light;
-    --p-bg: #f7f9f8; --p-surface: #ebf0ee; --p-ink: #06525c; --p-muted: #2f737d;
-    --p-accent: #06525c; --p-action: #06525c; --p-action-ink: #f7f9f8;
-    --p-card: #ffffff; --p-action-hover: #04444d;
-    --ok: #1d5c46; --err: #9b2c2c;
-    --line: color-mix(in oklab, var(--p-ink) 16%, transparent);
-    --line-soft: color-mix(in oklab, var(--p-ink) 9%, transparent);
-    --pw-1: #b45309; --pw-2: #b45309; --pw-3: #0f766e; --pw-4: #0f766e; --pw-5: #06525c;
-    --pw-rest: color-mix(in oklab, var(--p-ink) 10%, transparent);
-    --font-display: "Reddit Sans", system-ui, sans-serif;
-    --font-text: "Reddit Sans", system-ui, sans-serif;
-    --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --p-bg: #faf9f7; --p-surface: #f1efea; --p-card: #ffffff;
+    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #8a908d;
+    --p-accent: #145c5c; --p-action: #145c5c; --p-action-hover: #0e4747; --p-action-ink: #ffffff;
+    --p-accent-soft: #e4eded;
+    --ok: #1d5c46; --err: #9b2c2c; --warn: #b45309;
+    --line: rgba(27, 28, 27, .14);
+    --line-soft: rgba(27, 28, 27, .08);
+    --pw-1: #b45309; --pw-2: #b45309; --pw-3: #145c5c; --pw-4: #1d5c46; --pw-5: #0e4747;
+    --pw-rest: rgba(27, 28, 27, .12);
+    --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --font-text: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
   }
-  /* ===== 深色主题：墨青底、柔和面板、同一青色系 ===== */
   [data-theme="dark"] {
     color-scheme: dark;
-    --p-bg: #0b161a; --p-surface: #182f35; --p-ink: #d3e2e4; --p-muted: #8caab0;
-    --p-accent: #56b3bd; --p-action: #56b3bd; --p-action-ink: #04252a;
-    --p-card: #102124; --p-action-hover: #6cc3cb;
-    --ok: #63c9a3; --err: #e58f8a;
-    --line: color-mix(in oklab, var(--p-ink) 16%, transparent);
-    --line-soft: color-mix(in oklab, var(--p-ink) 9%, transparent);
-    --pw-1: #d9a45b; --pw-2: #d9a45b; --pw-3: #56b3bd; --pw-4: #63c9a3; --pw-5: #7fd0d8;
-    --pw-rest: color-mix(in oklab, var(--p-ink) 10%, transparent);
+    --p-bg: #131514; --p-surface: #1b1e1d; --p-card: #181b1a;
+    --p-ink: #e6e6e3; --p-muted: #a2a8a5; --p-faint: #868d89;
+    --p-accent: #7fb8b3; --p-action: #7fb8b3; --p-action-hover: #93c8c3; --p-action-ink: #0d1f1e;
+    --p-accent-soft: #1c2e2d;
+    --ok: #63c9a3; --err: #e58f8a; --warn: #dcae62;
+    --line: rgba(230, 230, 227, .14);
+    --line-soft: rgba(230, 230, 227, .08);
+    --pw-1: #dcae62; --pw-2: #dcae62; --pw-3: #7fb8b3; --pw-4: #63c9a3; --pw-5: #93c8c3;
+    --pw-rest: rgba(230, 230, 227, .12);
   }
 
-  /* ===== 主题切换：仅颜色/透明度参与，≤200ms ===== */
+  /* ===== 主题切换：仅颜色/透明度参与 ===== */
   html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
-    transition: background-color .16s ease, color .16s ease, border-color .16s ease,
-                box-shadow .16s ease, fill .16s ease, stroke .16s ease, opacity .16s ease !important;
+    transition: background-color .14s ease, color .14s ease, border-color .14s ease,
+                fill .14s ease, stroke .14s ease, opacity .14s ease !important;
   }
   @media (prefers-reduced-motion: reduce) {
     html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
@@ -65,95 +63,85 @@
   /* ===== 主题切换按钮（右上角固定） ===== */
   .theme-toggle {
     position: fixed; top: 16px; right: 16px; z-index: 50;
-    width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 9px;
-    background: var(--p-card); color: var(--p-ink); cursor: pointer;
+    width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--p-card); color: var(--p-muted); cursor: pointer;
     display: grid; place-items: center;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
-  .theme-toggle:hover { border-color: var(--p-ink); }
+  .theme-toggle:hover { border-color: var(--p-muted); color: var(--p-ink); }
   .theme-toggle:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
   .theme-toggle svg { width: 17px; height: 17px; }
   .theme-toggle .tt-moon { display: none; }
   [data-theme="dark"] .theme-toggle .tt-sun { display: none; }
   [data-theme="dark"] .theme-toggle .tt-moon { display: block; }
-  @media (max-width: 860px) {
-    .theme-toggle { top: 10px; right: 10px; }
-  }
+
   *, *::before, *::after { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; }
+  html, body { margin: 0; min-height: 100%; }
   body {
     background: var(--p-bg); color: var(--p-ink);
-    font-family: var(--font-text); -webkit-font-smoothing: antialiased;
-    display: grid; place-items: center; padding: 32px 20px;
+    font-family: var(--font-text); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    min-height: 100vh; display: grid; place-items: center; padding: 32px 20px;
   }
+  a { color: var(--p-action); }
 
   /* ---------- the card ---------- */
   .auth {
-    width: min(960px, 100%); min-height: 560px; min-width: 0;
-    display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-    background: var(--p-card); border: 1px solid var(--line); border-radius: 12px;
+    width: min(420px, 100%); min-height: auto; min-width: 0;
+    display: grid; grid-template-columns: 1fr;
+    background: var(--p-card); border: 1px solid var(--line); border-radius: 8px;
     overflow: hidden;
   }
-  .panel { padding: 48px 44px; display: flex; flex-direction: column; min-width: 0; }
+  .panel { padding: 36px 32px; display: flex; flex-direction: column; min-width: 0; }
   .form-login, .form-register, .form-group, .code-row, .input-wrap { min-width: 0; }
   .code-row .btn-code { flex: 0 0 auto; }
 
-  /* ---------- brand side (flat deep teal, like the homepage footer) ---------- */
-  .brand {
-    background: var(--p-action); color: var(--p-action-ink);
-    padding: 48px 40px; display: flex; flex-direction: column; justify-content: center;
-  }
+  /* ---------- brand side: hidden for single-column utility layout ---------- */
+  .brand { display: none; }
   img.brand__mark { object-fit: cover; background: none; color: transparent; font-size: 0; }
   .brand__mark {
-    width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center;
+    width: 44px; height: 44px; border-radius: 6px; display: grid; place-items: center;
     background: var(--p-action-ink); color: var(--p-action);
     font: 500 17px/1 var(--font-display); letter-spacing: -0.02em; margin-bottom: 20px;
   }
-  .brand__name { font: 500 26px/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 12px; }
-  .brand__desc { font-size: 15px; line-height: 1.7; color: color-mix(in oklab, var(--p-action-ink) 78%, transparent); margin: 0 0 36px; }
+  .brand__name { font: 600 26px/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 12px; }
+  .brand__desc { font-size: 15px; line-height: 1.7; color: var(--p-muted); margin: 0 0 36px; }
   .brand ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .brand li {
-    display: flex; align-items: baseline; gap: 12px;
-    font-size: 14px; line-height: 1.5; color: color-mix(in oklab, var(--p-action-ink) 90%, transparent);
-  }
-  .brand li::before {
-    content: ""; flex: none; width: 14px; height: 1px; margin-top: 9px;
-    background: color-mix(in oklab, var(--p-action-ink) 55%, transparent);
-  }
+  .brand li { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--p-muted); }
 
   /* ---------- form head ---------- */
-  .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
+  .logo { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; }
   img.logo__mark { object-fit: cover; background: none; color: transparent; font-size: 0; }
   .logo__mark {
-    width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center;
+    width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
     background: var(--p-action); color: var(--p-action-ink);
     font: 500 12px/1 var(--font-display);
   }
-  .logo__name { font: 500 17px/1 var(--font-display); letter-spacing: -0.01em; }
+  .logo__name { font: 600 15.5px/1 var(--font-display); letter-spacing: -0.01em; }
 
-  .form-title { font: 500 30px/1.2 var(--font-display); letter-spacing: -0.02em; margin: 0 0 6px; }
-  .form-subtitle { font-size: 15px; color: var(--p-muted); margin: 0 0 28px; }
+  .form-title { font: 600 24px/1.25 var(--font-display); letter-spacing: -0.015em; margin: 0 0 6px; }
+  .form-subtitle { font-size: 14px; color: var(--p-muted); margin: 0 0 24px; }
 
-  .msg-box { border-radius: 6px; padding: 12px 14px; font-size: 14px; line-height: 1.5; margin-bottom: 20px; }
-  .msg-box.err { background: color-mix(in oklab, var(--err) 8%, var(--p-card)); color: var(--err); border: 1px solid color-mix(in oklab, var(--err) 30%, transparent); }
-  .msg-box.ok  { background: color-mix(in oklab, var(--ok) 9%, var(--p-card)); color: var(--ok); border: 1px solid color-mix(in oklab, var(--ok) 30%, transparent); }
+  .msg-box { border-radius: 4px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; margin-bottom: 18px; border: 1px solid transparent; }
+  .msg-box.err { background: color-mix(in oklab, var(--err) 8%, var(--p-card)); color: var(--err); border-color: color-mix(in oklab, var(--err) 30%, transparent); }
+  .msg-box.ok  { background: color-mix(in oklab, var(--ok) 9%, var(--p-card)); color: var(--ok); border-color: color-mix(in oklab, var(--ok) 30%, transparent); }
 
   /* ---------- fields ---------- */
-  .form-group { margin-bottom: 18px; }
-  .form-group label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; }
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 13.5px; font-weight: 500; margin-bottom: 6px; }
   .input-wrap { position: relative; }
   .input-icon {
-    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
-    width: 16px; height: 16px; color: var(--p-muted); pointer-events: none;
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 16px; height: 16px; color: var(--p-faint); pointer-events: none;
   }
   .input-wrap input {
-    width: 100%; height: 48px; padding: 0 14px 0 40px;
-    border: 1px solid var(--line); border-radius: 6px; background: var(--p-bg);
-    color: var(--p-ink); font: 400 15px/1 var(--font-text);
-    outline: none; transition: border-color .15s ease, box-shadow .15s ease;
+    width: 100%; height: 44px; padding: 0 12px 0 38px;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--p-bg);
+    color: var(--p-ink); font: 400 14.5px/1 var(--font-text);
+    outline: none; transition: border-color .12s ease, background-color .12s ease;
   }
   .input-wrap input::placeholder { color: color-mix(in oklab, var(--p-muted) 70%, transparent); }
-  .input-wrap input:focus { border-color: var(--p-action); box-shadow: 0 0 0 3px color-mix(in oklab, var(--p-action) 14%, transparent); }
+  .input-wrap input:hover { border-color: color-mix(in oklab, var(--p-ink) 30%, transparent); }
+  .input-wrap input:focus { border-color: var(--p-action); outline: none; }
 
   .input-check-status { font-size: 13px; margin-top: 6px; min-height: 18px; }
   .input-check-status.ok { color: var(--ok); }
@@ -162,40 +150,41 @@
 
   .code-row { display: flex; gap: 8px; }
   .code-row input {
-    flex: 1; min-width: 0; height: 48px; padding: 0 14px;
-    border: 1px solid var(--line); border-radius: 6px; background: var(--p-bg);
+    flex: 1; min-width: 0; height: 44px; padding: 0 12px;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--p-bg);
     color: var(--p-ink); font: 400 16px/1 var(--font-mono); letter-spacing: 2px; outline: none;
-    transition: border-color .16s ease, box-shadow .16s ease;
+    transition: border-color .12s ease;
   }
-  .code-row input:focus { border-color: var(--p-action); box-shadow: 0 0 0 3px color-mix(in oklab, var(--p-action) 14%, transparent); }
+  .code-row input:hover { border-color: color-mix(in oklab, var(--p-ink) 30%, transparent); }
+  .code-row input:focus { border-color: var(--p-action); outline: none; }
   .btn-code {
-    height: 48px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line);
-    background: var(--p-card); color: var(--p-ink); font: 500 14px/1 var(--font-text);
+    height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--line);
+    background: var(--p-card); color: var(--p-ink); font: 500 13.5px/1 var(--font-text);
     cursor: pointer; white-space: nowrap;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
-  .btn-code:hover { border-color: var(--p-ink); }
+  .btn-code:hover { border-color: var(--p-muted); }
   .btn-code:disabled { color: var(--p-muted); cursor: default; background: var(--p-bg); }
 
-  .checkbox-group { display: flex; align-items: center; gap: 8px; margin: 4px 0 20px; font-size: 14px; color: var(--p-muted); }
+  .checkbox-group { display: flex; align-items: center; gap: 8px; margin: 4px 0 18px; font-size: 13.5px; color: var(--p-muted); }
   .checkbox-group input { width: 16px; height: 16px; accent-color: var(--p-action); }
 
   /* ---------- captcha (flat) ---------- */
-  .captcha-wrap { margin: 0 0 22px; }
+  .captcha-wrap { margin: 0 0 20px; }
   .captcha-track {
-    position: relative; height: 48px; border: 1px solid var(--line); border-radius: 6px;
+    position: relative; height: 44px; border: 1px solid var(--line); border-radius: 4px;
     background: var(--p-bg); overflow: hidden; user-select: none;
   }
   .captcha-progress { position: absolute; inset: 0 auto 0 0; width: 0; background: color-mix(in oklab, var(--p-action) 14%, transparent); }
   .captcha-text {
     position: static; inset: auto; display: inline-block;
-    font-size: 14px; color: var(--p-muted); letter-spacing: 0.02em; pointer-events: none;
+    font-size: 13.5px; color: var(--p-muted); letter-spacing: 0.02em; pointer-events: none;
   }
   .captcha-text.done { color: var(--p-action); font-weight: 500; }
   .captcha-slider {
-    position: absolute; top: 0; left: 0; width: 48px; height: 46px;
+    position: absolute; top: 0; left: 0; width: 44px; height: 42px;
     display: grid; place-items: center; cursor: grab; touch-action: none;
-    background: var(--p-card); border-right: 1px solid var(--line); border-radius: 6px;
+    background: var(--p-card); border-right: 1px solid var(--line); border-radius: 4px;
     font-size: 15px; color: var(--p-action);
   }
   .captcha-slider:active { cursor: grabbing; }
@@ -211,27 +200,28 @@
 
   /* ---------- submit ---------- */
   .btn-submit {
-    width: 100%; height: 48px; border: 1px solid var(--p-action); border-radius: 6px;
+    width: 100%; height: 44px; border: 1px solid var(--p-action); border-radius: 4px;
     background: var(--p-action); color: var(--p-action-ink);
-    font: 500 16px/1 var(--font-text); cursor: pointer;
-    transition: background-color .15s ease;
+    font: 500 15px/1 var(--font-text); cursor: pointer;
+    transition: background-color .12s ease, border-color .12s ease;
   }
-  .btn-submit:hover { background: var(--p-action-hover); }
+  .btn-submit:hover { background: var(--p-action-hover); border-color: var(--p-action-hover); }
 
   /* ---------- switch ---------- */
-  .form-switch { margin-top: 28px; font-size: 14px; color: var(--p-muted); }
+  .form-switch { margin-top: 22px; font-size: 13.5px; color: var(--p-muted); }
   .form-switch button {
     background: none; border: 0; padding: 0; cursor: pointer;
-    font: 500 14px/1 var(--font-text); color: var(--p-action);
+    font: 500 13.5px/1 var(--font-text); color: var(--p-action);
     text-decoration: underline; text-underline-offset: 3px;
   }
+  .form-switch button:hover { color: var(--p-action-hover); }
 
-  .form-note { margin-top: auto; padding-top: 28px; font: 400 13px/1.6 var(--font-mono); color: var(--p-muted); }
+  .form-note { margin-top: auto; padding-top: 24px; font: 400 12.5px/1.6 var(--font-mono); color: var(--p-muted); }
   .form-note a { color: var(--p-action); text-decoration: underline; text-underline-offset: 3px; }
 
   /* ---------- password strength ---------- */
-  .pwd-strength-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 10px; }
-  .pwd-strength-bar .seg { height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--p-ink) 10%, transparent); transition: background-color .15s ease; }
+  .pwd-strength-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; }
+  .pwd-strength-bar .seg { height: 3px; border-radius: 1px; background: var(--pw-rest); transition: background-color .12s ease; }
   .pwd-strength-text { font-size: 13px; margin-top: 6px; min-height: 18px; color: var(--p-muted); }
 
   /* ---------- login/register visibility ---------- */
@@ -241,48 +231,29 @@
   .form-panel.show-login .form-login { display: block; }
   .form-panel.show-login .form-register { display: none; }
 
-  /* ---------- taste-skill polish: type scale, focus, motion ---------- */
-  .form-title { font: 500 32px/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 8px; }
-  .form-subtitle { font-size: 15px; color: var(--p-muted); margin: 0 0 32px; }
-  .logo { margin-bottom: 44px; }
-  .form-group label { font-size: 13.5px; font-weight: 500; }
-  .input-wrap input:hover { border-color: color-mix(in oklab, var(--p-ink) 32%, transparent); }
-  .btn-submit { transition: background-color .18s ease, transform .12s ease; }
-  .btn-submit:hover { background: var(--p-action-hover); }
-  .btn-submit:active { transform: translateY(1px); }
-  .btn-code, .form-switch button, .captcha-slider { transition: background-color .18s ease, border-color .18s ease, color .18s ease; }
-  .form-switch button:hover { color: var(--p-action); }
-  a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
-  .msg-box.err, .msg-box.ok { animation: msgIn .22s cubic-bezier(.22, 1, .36, 1) backwards; }
-  @keyframes msgIn { from { transform: translateY(4px); } to { transform: none; } }
-  .auth, .panel, .brand { animation: authIn .3s cubic-bezier(.22, 1, .36, 1) backwards; }
-  @keyframes authIn { from { transform: translateY(8px); } to { transform: none; } }
-  .captcha-track, .pwd-strength-bar .seg, .input-wrap input { transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
-  @media (prefers-reduced-motion: reduce) {
-    .auth, .panel, .brand, .msg-box.err, .msg-box.ok { animation: none !important; }
-    * { transition: none !important; }
-  }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
 
   @media (max-width: 860px) {
     body { padding: 16px; place-items: start center; }
-    .auth { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-    /* the brand slab is desktop-only: on a phone it would be a cropped dark band under the form */
-    .brand { display: none; }
-    .panel { order: 1; padding: 36px 24px; }
+    .panel { padding: 30px 24px; }
+    .theme-toggle { top: 10px; right: 10px; }
   }
-  /* 矮屏桌面（如 1440×900）：收紧纵向节奏，让注册视图也完整落在首屏 */
+  @media (max-width: 420px) {
+    .panel { padding: 26px 20px; }
+  }
+  /* 矮屏桌面：收紧纵向节奏，让注册视图也完整落在首屏 */
   @media (min-width: 861px) and (max-height: 940px) {
     body { padding: 16px 20px; }
-    .panel { padding: 32px 40px; }
-    .logo { margin-bottom: 26px; }
-    .form-title { font-size: 28px; margin-bottom: 6px; }
-    .form-subtitle { margin-bottom: 20px; }
-    .form-group { margin-bottom: 13px; }
-    .msg-box { margin-bottom: 14px; }
-    .checkbox-group { margin: 2px 0 14px; }
-    .captcha-wrap { margin-bottom: 16px; }
-    .form-switch { margin-top: 18px; }
-    .form-note { padding-top: 16px; }
+    .panel { padding: 28px 32px; }
+    .logo { margin-bottom: 20px; }
+    .form-title { font-size: 22px; margin-bottom: 6px; }
+    .form-subtitle { margin-bottom: 18px; }
+    .form-group { margin-bottom: 12px; }
+    .msg-box { margin-bottom: 12px; }
+    .checkbox-group { margin: 2px 0 12px; }
+    .captcha-wrap { margin-bottom: 14px; }
+    .form-switch { margin-top: 16px; }
+    .form-note { padding-top: 14px; }
   }
 </style>
 </head>
@@ -338,9 +309,9 @@
         </div>
 
         <div class="captcha-wrap">
-          <div id="captchaTrack" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid color-mix(in oklab, var(--p-ink) 14%, transparent);border-radius:9px;">
+          <div id="captchaTrack" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;">
             <span class="captcha-text" id="captchaText">绫音FRP 安全验证</span>
-            <button type="button" id="captchaSlider" class="btn-code" style="height:34px;padding:0 16px;border-radius:8px;">点击验证</button>
+            <button type="button" id="captchaSlider" class="btn-code" style="height:34px;padding:0 12px;border-radius:4px;">点击验证</button>
           </div>
           <input type="hidden" name="captcha_id" id="captchaId" value="">
           <div class="captcha-error" id="captchaError" aria-live="polite"></div>
