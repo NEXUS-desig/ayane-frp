@@ -429,5 +429,78 @@ class MigrationsMixin:
             self._add_column("nodes", "description", "TEXT DEFAULT ''")
             self._add_column("nodes", "allowed_ports", "TEXT DEFAULT ''")
 
+    def _migrate_node_features(self):
+        """节点扩展字段：区域/带宽/管理端口/到期日/海外/延迟探测结果。"""
+        region = "VARCHAR(64) DEFAULT ''" if self.use_mysql else "TEXT DEFAULT ''"
+        short = "VARCHAR(32) DEFAULT ''" if self.use_mysql else "TEXT DEFAULT ''"
+        flag = "TINYINT DEFAULT 0" if self.use_mysql else "INTEGER DEFAULT 0"
+        latency = "DOUBLE" if self.use_mysql else "REAL"
+        self._add_column("nodes", "region", region)
+        self._add_column("nodes", "bandwidth_mbps", "INTEGER DEFAULT 0")
+        self._add_column("nodes", "admin_port", "INTEGER DEFAULT 0")
+        self._add_column("nodes", "expires_at", short)
+        self._add_column("nodes", "is_overseas", flag)
+        self._add_column("nodes", "latency_ms", latency)
+        self._add_column("nodes", "latency_checked_at", short)
+
+    def _migrate_proxy_protocol(self):
+        """tunnels.proxy_protocol：FRP 代理协议版本（''/v1/v2，仅 tcp/udp/https）。"""
+        col = "VARCHAR(8) DEFAULT ''" if self.use_mysql else "TEXT DEFAULT ''"
+        self._add_column("tunnels", "proxy_protocol", col)
+
+    def _migrate_install_tickets(self):
+        """node_install_tickets：管理员生成的一次性安装票据（有效期内可重复下载）。"""
+        if self.use_mysql:
+            ddl = """CREATE TABLE IF NOT EXISTS node_install_tickets (
+                token VARCHAR(128) PRIMARY KEY,
+                params_json TEXT NOT NULL,
+                created_at VARCHAR(32) DEFAULT '',
+                expires_at VARCHAR(32) DEFAULT '',
+                created_by VARCHAR(100) DEFAULT '',
+                used_at VARCHAR(32) DEFAULT NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+        else:
+            ddl = """CREATE TABLE IF NOT EXISTS node_install_tickets (
+                token TEXT PRIMARY KEY,
+                params_json TEXT NOT NULL,
+                created_at TEXT,
+                expires_at TEXT,
+                created_by TEXT,
+                used_at TEXT
+            )"""
+        try:
+            self.execute(ddl)
+        except Exception as exc:  # noqa: BLE001
+            print("[!] node_install_tickets 初始化失败: %s" % exc)
+        self._ensure_index("node_install_tickets", "idx_install_tickets_expires",
+                           "expires_at")
+
+    def _migrate_certificates(self):
+        """certificates：管理员上传的 SSL 证书/私钥元数据（PEM 文件存于 CERTS_DIR）。"""
+        if self.use_mysql:
+            ddl = """CREATE TABLE IF NOT EXISTS certificates (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                name VARCHAR(100) DEFAULT '',
+                domain VARCHAR(255) DEFAULT '',
+                cert_path VARCHAR(500) DEFAULT '',
+                key_path VARCHAR(500) DEFAULT '',
+                created_at VARCHAR(32) DEFAULT '',
+                updated_at VARCHAR(32) DEFAULT ''
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"""
+        else:
+            ddl = """CREATE TABLE IF NOT EXISTS certificates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT,
+                domain TEXT,
+                cert_path TEXT,
+                key_path TEXT,
+                created_at TEXT,
+                updated_at TEXT
+            )"""
+        try:
+            self.execute(ddl)
+        except Exception as exc:  # noqa: BLE001
+            print("[!] certificates 初始化失败: %s" % exc)
+
 
 

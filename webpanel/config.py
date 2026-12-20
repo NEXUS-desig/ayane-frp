@@ -30,6 +30,20 @@ def _env_int(name, default):
         return int(default)
 
 
+def _env_float(name, default):
+    """读取浮点环境变量；空值、非法值或非有限值回退默认值。"""
+    raw = os.environ.get(name)
+    if raw is None or str(raw).strip() == "":
+        return float(default)
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return float(default)
+    if value != value or value in (float("inf"), float("-inf")):
+        return float(default)
+    return value
+
+
 class Config:
     """应用配置类"""
     
@@ -99,6 +113,15 @@ class Config:
     FAILOVER_CHECK_INTERVAL = max(1, _env_int('FAILOVER_CHECK_INTERVAL', 30))
     # 节点心跳每 10 秒一次；超过该秒数视为离线（与节点在线判定保持一致）
     NODE_OFFLINE_SECONDS = max(1, _env_int('NODE_OFFLINE_SECONDS', 35))
+
+    # 捐赠节点安装票据有效期（秒，默认 1800 = 30 分钟）
+    NODE_INSTALL_TICKET_TTL = max(1, _env_int('NODE_INSTALL_TICKET_TTL', 1800))
+    # 节点延迟后台探测：间隔（秒）与单节点 TCP 连接超时（秒）
+    NODE_LATENCY_INTERVAL = max(1, _env_int('NODE_LATENCY_INTERVAL', 60))
+    LATENCY_TIMEOUT = max(0.1, _env_float('LATENCY_TIMEOUT', 3.0))
+    # 管理员上传的 SSL 证书目录（默认 <webpanel>/data/certs，权限 0700）
+    CERTS_DIR = (os.environ.get('CERTS_DIR', '').strip()
+                 or os.path.join(os.path.dirname(__file__), 'data', 'certs'))
     
     # 运行与运维
     # 首次启动创建默认管理员 admin 的初始密码；留空则在首次建库时随机生成并打印一次

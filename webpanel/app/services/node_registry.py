@@ -3,6 +3,7 @@ import re
 import secrets
 
 from app.database import db
+from .node_features import extract_features
 from .node_validators import _valid_host
 from config import config
 
@@ -63,6 +64,10 @@ class RegistryMixin:
 
         existing = cls.get_node_by_id(node_id)
 
+        features, ferr = extract_features(data, existing=existing, parse_fn=cls.parse_port_spec)
+        if ferr:
+            return False, ferr, None
+
         if existing:
             # 节点已存在：必须先通过 node_token 认证，避免任意请求劫持节点
             provided = str(data.get('node_token') or '')
@@ -73,10 +78,15 @@ class RegistryMixin:
             db.execute('''
                 UPDATE nodes SET
                     host = ?, port = ?, auth_token = ?, name = ?, donated_by = ?,
+                    region = ?, bandwidth_mbps = ?, admin_port = ?, allowed_ports = ?,
+                    expires_at = ?, is_overseas = ?,
                     is_donated = 1,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE node_id = ?
-            ''', (host, port, auth_token, name, donated_by, node_id))
+            ''', (host, port, auth_token, name, donated_by,
+                  features['region'], features['bandwidth_mbps'], features['admin_port'],
+                  features['allowed_ports'], features['expires_at'], features['is_overseas'],
+                  node_id))
             return True, '节点更新成功', expected
         else:
             # 新建节点：approved=0 / audit_status=pending（等待管理员审核），所有注册节点均为捐赠节点
@@ -84,9 +94,12 @@ class RegistryMixin:
             db.execute('''
                 INSERT INTO nodes
                 (node_id, name, host, port, auth_token, node_token, donated_by, status,
-                 approved, is_donated, audit_status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'offline', 0, 1, 'pending')
-            ''', (node_id, name, host, port, auth_token, node_token, donated_by))
+                 approved, is_donated, audit_status,
+                 region, bandwidth_mbps, admin_port, allowed_ports, expires_at, is_overseas)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'offline', 0, 1, 'pending', ?, ?, ?, ?, ?, ?)
+            ''', (node_id, name, host, port, auth_token, node_token, donated_by,
+                  features['region'], features['bandwidth_mbps'], features['admin_port'],
+                  features['allowed_ports'], features['expires_at'], features['is_overseas']))
             return True, '节点注册成功，等待管理员审核', node_token
 
     @classmethod
@@ -189,22 +202,36 @@ class RegistryMixin:
         return True, message
 
     @classmethod
-    def update_meta(cls, node_id, description, allowed_ports, username):
+    def update_meta(cls, node_id, data, username=None, *legacy_args):
+        """更新节点元数据（部分更新：仅更新请求中出现的字段）。
+
+        兼容旧调用：update_meta(node_id, description, allowed_ports, username)。
+        """
+        if not isinstance(data, dict):
+            legacy_desc = data
+            legacy_allowed = username if username is not None else ""
+            actor = legacy_args[0] if legacy_args else None
+            data = {"description": legacy_desc, "allowed_ports": legacy_allowed}
+            username = actor
         if not cls._is_admin(username):
             return False, "权限不足"
         node = cls.get_node_by_id(node_id)
         if not node:
             return False, "节点不存在"
-        desc = str(description or "").strip()[:200]
-        spec = str(allowed_ports or "").strip()[:200]
-        if spec:
-            try:
-                cls.parse_port_spec(spec)
-            except (TypeError, ValueError):
-                return False, "端口范围格式无效，示例：10000-20000,30000"
+        features, ferr = extract_features(data, existing=node, parse_fn=cls.parse_port_spec)
+        if ferr:
+            return False, ferr
+        desc = str(node.get("description") or "").strip()[:200]
+        if "description" in data:
+            desc = str(data.get("description") or "").strip()[:200]
         try:
-            db.execute("UPDATE nodes SET description = ?, allowed_ports = ? WHERE node_id = ?",
-                       (desc, spec, node_id))
+            db.execute(
+                "UPDATE nodes SET description = ?, region = ?, bandwidth_mbps = ?, "
+                "admin_port = ?, allowed_ports = ?, expires_at = ?, is_overseas = ?, "
+                "updated_at = CURRENT_TIMESTAMP WHERE node_id = ?",
+                (desc, features["region"], features["bandwidth_mbps"],
+                 features["admin_port"], features["allowed_ports"],
+                 features["expires_at"], features["is_overseas"], node_id))
         except Exception as exc:  # noqa: BLE001
             print("[!] 节点信息写入失败: %s" % exc)
             return False, "节点信息保存失败，请检查数据库字段"

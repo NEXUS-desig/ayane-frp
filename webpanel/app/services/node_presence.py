@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.database import db
 from config import config
+from .node_features import apply_feature_defaults, is_expired
 
 # 心跳每 10 秒一次，但时序采样（折线图）每 60 秒落一条即可，避免 traffic_samples
 # 在 7 天保留期内堆积近百条/节点的数据（同时拖大数据库与自动备份）。
@@ -92,7 +93,12 @@ class PresenceMixin:
                     age = (datetime.now(timezone.utc) - last_heartbeat).total_seconds()
             node_dict['heartbeat_age'] = int(max(0, age)) if age is not None else None
             offline_seconds = max(1, int(getattr(config, 'NODE_OFFLINE_SECONDS', 30) or 30))
-            node_dict['status'] = 'online' if (age is not None and age < offline_seconds) else 'offline'
+            node_dict = apply_feature_defaults(node_dict)
+            online = age is not None and age < offline_seconds
+            # 过期节点视为不可用：即使仍有心跳也按离线展示，不参与在线统计/建隧道
+            if node_dict['expired']:
+                online = False
+            node_dict['status'] = 'online' if online else 'offline'
             audit = str(node.get('audit_status') or '').strip().lower()
             if audit not in ('pending', 'approved', 'rejected'):
                 audit = 'approved' if int(node.get('approved') or 0) else 'pending'
@@ -235,10 +241,11 @@ class PresenceMixin:
                 _prune_sample_state_locked()
 
         # 节点上报了 frps 当前 proxy 列表 → 同步该节点下隧道的在线状态
-        # 未审核/已撤销的节点不允许把隧道重新标记为 running（审核撤销立即失效）。
+        # 未审核/已撤销/已过期的节点不允许把隧道重新标记为 running（立即失效）。
         approved = bool(int(node.get('approved') or 0))
+        usable = approved and not is_expired(node.get('expires_at'))
         if running_proxies is not None:
-            if approved:
+            if usable:
                 cls._sync_tunnel_statuses(node_id, running_proxies)
             else:
                 try:
@@ -246,7 +253,7 @@ class PresenceMixin:
                                (node_id,))
                 except Exception:
                     pass
-        if approved and isinstance(proxy_traffic, dict) and proxy_traffic:
+        if usable and isinstance(proxy_traffic, dict) and proxy_traffic:
             cls._update_proxy_traffic(node_id, proxy_traffic)
         return True
 
@@ -267,6 +274,7 @@ class PresenceMixin:
             rows = db.fetchall(
                 "SELECT t.tunnel_id, t.name, t.node_id, t.backup_node_id, u.token, "
                 "p.approved AS primary_approved, "
+                "p.expires_at AS primary_expires_at, "
                 "p.last_heartbeat_ts AS primary_hb_ts, "
                 "p.last_heartbeat AS primary_hb "
                 "FROM tunnels t "
@@ -291,6 +299,7 @@ class PresenceMixin:
                         # 否则备用 frps 空载的心跳会把主节点上正在运行的隧道误标为离线。
                         primary_node = {
                             "approved": row.get("primary_approved"),
+                            "expires_at": row.get("primary_expires_at"),
                             "last_heartbeat_ts": row.get("primary_hb_ts"),
                             "last_heartbeat": row.get("primary_hb"),
                         }

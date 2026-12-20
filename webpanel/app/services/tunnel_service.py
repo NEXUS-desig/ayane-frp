@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime
 from app.database import db
 from config import config
+from .node_features import is_expired
 from .node_guards import _safe_frp_token
 
 VALID_TUNNEL_TYPES = ("tcp", "udp", "http", "https")
@@ -127,7 +128,7 @@ class TunnelService:
             for start, end in node_service.parse_port_spec(spec):
                 if start <= port <= end:
                     return True, None
-            return False, "远程端口不在节点允许范围内（%s）" % spec
+            return False, "端口不在该节点允许范围内（%s）" % spec
         except Exception:
             return True, None
 
@@ -143,34 +144,44 @@ class TunnelService:
 
     @staticmethod
     def _check_node_approved(node_id):
-        """非 auto 的节点必须存在且已通过审核"""
+        """非 auto 的节点必须存在、已通过审核且未过期"""
         if not node_id or node_id == 'auto':
             return True, None
-        node = db.fetchone('SELECT approved FROM nodes WHERE node_id = ?', (node_id,))
+        node = db.fetchone('SELECT approved, expires_at FROM nodes WHERE node_id = ?', (node_id,))
         if not node:
             return False, '所选节点不存在'
         if not int(node.get('approved') or 0):
             return False, '所选节点尚未通过管理员审核'
+        if is_expired(node.get('expires_at')):
+            return False, '所选节点已过期，请更换节点或联系管理员续期'
         return True, None
 
     @staticmethod
     def runtime_node_status(tunnel):
-        """运行期复核主/备节点是否仍存在且已通过审核（审核撤销后立即失效）。"""
+        """运行期复核主/备节点是否仍存在、已审核且未过期（审核撤销后立即失效）。"""
         tunnel = tunnel or {}
         node_id = str(tunnel.get('node_id') or '').strip()
         backup_id = str(tunnel.get('backup_node_id') or '').strip()
-        if node_id and node_id != 'auto':
-            node = db.fetchone('SELECT approved FROM nodes WHERE node_id = ?', (node_id,))
-            if not node:
-                return False, '所选节点已不存在，请重新编辑隧道'
-            if not int(node.get('approved') or 0):
-                return False, '所选节点未通过管理员审核或审核已被取消，请联系管理员或更换节点'
+        backup_ok = False
         if backup_id:
-            backup = db.fetchone('SELECT approved FROM nodes WHERE node_id = ?', (backup_id,))
+            backup = db.fetchone(
+                'SELECT approved, expires_at FROM nodes WHERE node_id = ?', (backup_id,))
             if not backup:
                 return False, '备用节点已不存在，请重新编辑隧道'
             if not int(backup.get('approved') or 0):
                 return False, '备用节点未通过管理员审核或审核已被取消，请重新编辑隧道'
+            if is_expired(backup.get('expires_at')):
+                return False, '备用节点已过期，请重新编辑隧道或联系管理员续期'
+            backup_ok = True
+        if node_id and node_id != 'auto':
+            node = db.fetchone(
+                'SELECT approved, expires_at FROM nodes WHERE node_id = ?', (node_id,))
+            if not node:
+                return False, '所选节点已不存在，请重新编辑隧道'
+            if not int(node.get('approved') or 0):
+                return False, '所选节点未通过管理员审核或审核已被取消，请联系管理员或更换节点'
+            if is_expired(node.get('expires_at')) and not backup_ok:
+                return False, '所选节点已过期，请更换节点或联系管理员续期'
         return True, None
 
     @classmethod
@@ -240,6 +251,16 @@ class TunnelService:
         else:
             enc = 1 if data.get('use_encryption') else 0
 
+        raw_proxy_protocol = pick('proxy_protocol', '')
+        proxy_protocol = str(
+            raw_proxy_protocol if raw_proxy_protocol is not None else '').strip().lower()
+        if proxy_protocol in ('', 'none'):
+            proxy_protocol = ''
+        elif proxy_protocol not in ('v1', 'v2'):
+            return None, 'proxy_protocol 仅支持空、v1、v2（或 none）'
+        if proxy_protocol and ttype == 'http':
+            return None, 'HTTP 类型隧道不支持 proxy_protocol（仅 tcp/udp/https 可用）'
+
         return {
             'name': name,
             'node_id': node_id,
@@ -250,6 +271,7 @@ class TunnelService:
             'use_encryption': enc,
             'custom_domain': domain,
             'backup_node_id': backup_node_id,
+            'proxy_protocol': proxy_protocol,
         }, None
 
     @staticmethod
@@ -265,11 +287,13 @@ class TunnelService:
             return False, '备用节点不存在'
         if backup_id == (fields or {}).get('node_id'):
             return False, '备用节点不能与主节点相同'
-        node = db.fetchone('SELECT approved FROM nodes WHERE node_id = ?', (backup_id,))
+        node = db.fetchone('SELECT approved, expires_at FROM nodes WHERE node_id = ?', (backup_id,))
         if not node:
             return False, '备用节点不存在'
         if not int(node.get('approved') or 0):
             return False, '备用节点尚未通过管理员审核'
+        if is_expired(node.get('expires_at')):
+            return False, '备用节点已过期，请更换备用节点或联系管理员续期'
         return True, None
 
     @classmethod
@@ -329,8 +353,8 @@ class TunnelService:
         try:
             db.execute('''
                 INSERT INTO tunnels
-                (user_id, tunnel_id, name, node_id, type, local_ip, local_port, remote_port, use_encryption, custom_domain, backup_node_id, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped')
+                (user_id, tunnel_id, name, node_id, type, local_ip, local_port, remote_port, use_encryption, custom_domain, backup_node_id, proxy_protocol, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped')
             ''', (
                 user_id,
                 tunnel_id,
@@ -343,6 +367,7 @@ class TunnelService:
                 fields['use_encryption'],
                 fields['custom_domain'],
                 fields['backup_node_id'],
+                fields['proxy_protocol'],
             ))
             return True, tunnel_id
         except Exception as e:
@@ -400,7 +425,8 @@ class TunnelService:
                 remote_port = ?,
                 use_encryption = ?,
                 custom_domain = ?,
-                backup_node_id = ?
+                backup_node_id = ?,
+                proxy_protocol = ?
             WHERE tunnel_id = ? AND user_id = ?
         ''', (
             fields['name'],
@@ -412,6 +438,7 @@ class TunnelService:
             fields['use_encryption'],
             fields['custom_domain'],
             fields['backup_node_id'],
+            fields['proxy_protocol'],
             tunnel_id,
             user_id
         ))
@@ -536,6 +563,14 @@ class TunnelService:
         remote_toml = f"remotePort = {_rp}" + chr(10) if _rp else ""
         remote_ini = f"remote_port = {_rp}" + chr(10) if _rp else ""
 
+        proxy_protocol = str(tunnel.get('proxy_protocol') or '').strip().lower()
+        if proxy_protocol not in ('v1', 'v2'):
+            proxy_protocol = ''
+        proxy_toml = (f'transport.proxyProtocolVersion = "{proxy_protocol}"' + chr(10)
+                      if proxy_protocol else "")
+        proxy_ini = (f'proxy_protocol_version = {proxy_protocol}' + chr(10)
+                     if proxy_protocol else "")
+
         # TOML 格式
         toml = f"""# FRP 客户端配置 - {tunnel['name']}
 serverAddr = "{server_addr}"
@@ -549,7 +584,7 @@ type = "{tunnel['type']}"
 localIP = "{tunnel['local_ip']}"
 localPort = {tunnel['local_port']}
 {remote_toml}transport.useEncryption = {str(tunnel.get('use_encryption', 0) == 1).lower()}
-{bw_toml}{domain_toml}"""
+{proxy_toml}{bw_toml}{domain_toml}"""
 
         # INI 格式
         ini = f"""# FRP 客户端配置 - {tunnel['name']}
@@ -564,8 +599,8 @@ type = {tunnel['type']}
 local_ip = {tunnel['local_ip']}
 local_port = {tunnel['local_port']}
 {remote_ini}use_encryption = {tunnel.get('use_encryption', 0)}
-{bw_ini}{domain_ini}"""
-        
+{proxy_ini}{bw_ini}{domain_ini}"""
+
         return {'toml': toml, 'ini': ini}
 
 

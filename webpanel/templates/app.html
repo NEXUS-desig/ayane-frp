@@ -1282,6 +1282,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 10px 12px; resize
         <div class="tab-item" data-tab="admin-server-orders" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-server-orders')">服务器订单</div>
         <div class="tab-item" data-tab="admin-ads" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-ads')">广告位</div>
         <div class="tab-item" data-tab="admin-traffic-flags" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-traffic-flags')">流量检测</div>
+        <div class="tab-item" data-tab="admin-certs" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-certs')">证书</div>
         <div class="tab-item" data-tab="admin-codes" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-codes')">兑换码管理</div>
         <div class="tab-item" data-tab="admin-points" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-points')">积分调整</div>
         <div class="tab-item" data-tab="admin-backup" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-backup')">容灾备份</div>
@@ -1322,12 +1323,35 @@ textarea.form-input { height: auto; min-height: 80px; padding: 10px 12px; resize
             </select>
             <p class="note" style="margin-top:6px;">开启 IPv6 前请确认节点内核已修复 CVE-2026-139281（IPv6 conntrack 防火墙绕过）。未修复时可选择「仅 IPv4」。</p>
           </div>
+          <div>
+            <label class="form-label" for="donateRegion" style="display:block;font-size:13px;font-weight:500;margin-bottom:7px;">地区（例：香港/日本/青岛）</label>
+            <input class="form-input" id="donateRegion" placeholder="例如：香港 / 日本 / 青岛">
+          </div>
+          <div>
+            <label class="form-label" for="donateBandwidth" style="display:block;font-size:13px;font-weight:500;margin-bottom:7px;">带宽 Mbps</label>
+            <input class="form-input" id="donateBandwidth" type="number" min="0" max="100000" value="10">
+          </div>
+          <div>
+            <label class="form-label" for="donateAdminPort" style="display:block;font-size:13px;font-weight:500;margin-bottom:7px;">管理端口（0 / 留空自动）</label>
+            <input class="form-input" id="donateAdminPort" type="number" min="0" max="65535" placeholder="0 / 自动">
+          </div>
+          <div>
+            <label class="form-label" for="donateAllowedPorts" style="display:block;font-size:13px;font-weight:500;margin-bottom:7px;">允许端口范围</label>
+            <input class="form-input" id="donateAllowedPorts" placeholder="例：10000-20000,30000">
+          </div>
+          <div>
+            <label class="form-label" for="donateExpiresAt" style="display:block;font-size:13px;font-weight:500;margin-bottom:7px;">节点有效期（可选）</label>
+            <input class="form-input" id="donateExpiresAt" type="date">
+          </div>
+          <div style="display:flex;align-items:center;padding-top:22px;">
+            <label class="ad-check" style="margin:0;"><input type="checkbox" id="donateOverseas"> 海外节点</label>
+          </div>
         </div>
         <div class="btn-group">
-          <button class="btn btn-primary" onclick="appState.downloadDonateScript()">下载 Linux 安装脚本</button>
-          <button class="btn btn-secondary" onclick="appState.downloadDonateScriptPs1()">下载 Windows 安装脚本</button>
+          <button class="btn btn-primary" onclick="appState.downloadDonateScript()">生成限时安装脚本</button>
+          <button class="btn btn-secondary" onclick="appState.downloadDonateScriptPs1()">生成限时 PowerShell 脚本</button>
         </div>
-        <p class="note">脚本执行完成后会打印面板地址、节点名称与节点地址；不再创建面板账号或 SSH 账号。下载顺序：<b>面板内置 frps</b>（推荐，不访问 GitHub）→ 加速镜像 → GitHub 直连，自动回退。面板地址必须是服务器能访问到的地址（127.0.0.1 仅面板与节点同机时可用）。</p>
+        <p class="note">安装链接 30 分钟内有效，请生成后尽快下载执行。脚本执行完成后会打印面板地址、节点名称与节点地址；不再创建面板账号或 SSH 账号。下载顺序：<b>面板内置 frps</b>（推荐，不访问 GitHub）→ 加速镜像 → GitHub 直连，自动回退。面板地址必须是服务器能访问到的地址（127.0.0.1 仅面板与节点同机时可用）。</p>
       </div>
 
         <div class="card">
@@ -1337,8 +1361,8 @@ textarea.form-input { height: auto; min-height: 80px; padding: 10px 12px; resize
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>节点</th><th>捐赠者</th><th>地址</th><th>状态</th><th>审核</th><th>创建时间</th><th>操作</th></tr></thead>
-              <tbody id="adminDonationTableBody"><tr><td colspan="7"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr></tbody>
+              <thead><tr><th>节点</th><th>地区</th><th>带宽 / 端口</th><th>延迟 / 负载</th><th>有效期</th><th>地址</th><th>状态 / 审核</th><th>捐赠者</th><th>操作</th></tr></thead>
+              <tbody id="adminDonationTableBody"><tr><td colspan="9"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr></tbody>
             </table>
           </div>
         </div>
@@ -1414,6 +1438,58 @@ textarea.form-input { height: auto; min-height: 80px; padding: 10px 12px; resize
             <table>
               <thead><tr><th>时间</th><th>节点</th><th>隧道 / 用户</th><th>端口</th><th>对端</th><th>判定</th><th>熵</th><th>处理</th><th>操作</th></tr></thead>
               <tbody id="dpiTableBody"><tr><td colspan="9"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="tab-admin-certs" role="tabpanel">
+        <div class="card" id="certFormCard">
+          <h3 id="certFormTitle">新增证书</h3>
+          <p class="card-sub">保存 PEM 证书与私钥用于 HTTPS 或域名回源；私钥不会在列表中回显，仅管理员可下载。</p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="certName">名称</label>
+              <input class="form-input" id="certName" placeholder="例如：主域名证书">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="certDomain">域名</label>
+              <input class="form-input" id="certDomain" placeholder="例如：example.com 或 *.example.com">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="certPem">证书 PEM</label>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('certCertFile').click()">从文件读取证书</button>
+              <input type="file" id="certCertFile" accept=".pem,.crt,.cer,.txt" style="display:none" onchange="appState.readCertFile(this, 'certPem')">
+              <span class="cell-sub">-----BEGIN CERTIFICATE-----</span>
+            </div>
+            <textarea class="form-input mono" id="certPem" rows="5" placeholder="粘贴证书 PEM（编辑时留空表示不修改）"></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="certKeyPem">私钥 PEM</label>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+              <button class="btn btn-secondary btn-sm" type="button" onclick="document.getElementById('certKeyFile').click()">从文件读取私钥</button>
+              <input type="file" id="certKeyFile" accept=".pem,.key,.txt" style="display:none" onchange="appState.readCertFile(this, 'certKeyPem')">
+              <span class="cell-sub">-----BEGIN PRIVATE KEY-----（仅管理员可见）</span>
+            </div>
+            <textarea class="form-input mono" id="certKeyPem" rows="5" placeholder="粘贴私钥 PEM（编辑时留空表示不修改）"></textarea>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" type="button" id="certSaveBtn" onclick="appState.saveCert()">保存证书</button>
+            <button class="btn btn-ghost" type="button" id="certCancelBtn" onclick="appState.resetCertForm()" style="display:none;">取消编辑</button>
+          </div>
+          <p class="note" id="certFormStatus"></p>
+        </div>
+        <div class="card">
+          <div class="traffic-head">
+            <h3>证书列表</h3>
+            <button class="btn btn-ghost btn-sm btn-refresh" type="button" onclick="appState.manualRefresh(this, () => appState.loadAdminCerts())">刷新</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>名称</th><th>域名</th><th>创建时间</th><th>更新时间</th><th>操作</th></tr></thead>
+              <tbody id="certTableBody"><tr><td colspan="5"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr></tbody>
             </table>
           </div>
         </div>
@@ -1690,6 +1766,9 @@ textarea.form-input { height: auto; min-height: 80px; padding: 10px 12px; resize
       </div>
       <div class="config-meta" id="configMetaExtra" style="display:none;">
         <span id="configBackupInfo"></span>
+      </div>
+      <div class="config-meta" id="configProxyExtra" style="display:none;">
+        <span id="configProxyInfo"></span>
       </div>
       <div class="config-block" id="configContent">加载中...</div>
 

@@ -66,8 +66,10 @@ def create_app():
     from .services.frps_service import start_background_sync
     from .services.backup_service import start_backup_scheduler
     from .services.failover_service import start_failover_scheduler
+    from .services.node_latency import start_latency_prober
 
     start_background_sync()
     start_backup_scheduler()
     start_failover_scheduler()
+    start_latency_prober()
     return app

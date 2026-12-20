@@ -5,13 +5,13 @@ import os
 import ssl
 import time
 
-from flask import Blueprint, request, jsonify, session, send_file
+from flask import Blueprint, Response, request, jsonify, session, send_file
 
 from ..services.user_service import user_service
 from ..services.points_service import points_service
 from ..services.tunnel_service import tunnel_service
-from ..services import backup_service, failover_service, server_service
-from .helpers import fail, admin_required, row_to_dict
+from ..services import backup_service, cert_service, failover_service, server_service
+from .helpers import fail, admin_required, row_to_dict, xrw_required
 
 bp = Blueprint("api_admin", __name__)
 
@@ -254,3 +254,80 @@ def review_server_order(order_id):
     success, message = server_service.review_order(
         order_id, data.get("status"), data.get("note", ""), session.get("username", ""))
     return jsonify({"success": success, "message": message}), (200 if success else 400)
+
+
+# ---------- SSL 证书管理 ----------
+
+@bp.route("/api/admin/certs", methods=["GET"])
+@admin_required
+def list_certs():
+    try:
+        items = cert_service.list_certs()
+    except Exception as exc:  # noqa: BLE001
+        print("[!] 读取证书列表失败: %s" % exc)
+        return fail("读取证书列表失败", 500)
+    return jsonify({"items": items})
+
+
+@bp.route("/api/admin/certs", methods=["POST"])
+@admin_required
+@xrw_required
+def create_cert():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return fail("请求体必须为 JSON 对象", 400)
+    item, error = cert_service.create_cert(data)
+    if error:
+        message, status = error
+        return fail(message, status)
+    payload = dict(item)
+    payload["success"] = True
+    return jsonify(payload), 201
+
+
+@bp.route("/api/admin/certs/<int:cert_id>", methods=["PUT"])
+@admin_required
+@xrw_required
+def update_cert(cert_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return fail("请求体必须为 JSON 对象", 400)
+    item, error = cert_service.update_cert(cert_id, data)
+    if error:
+        message, status = error
+        return fail(message, status)
+    payload = dict(item)
+    payload["success"] = True
+    return jsonify(payload)
+
+
+@bp.route("/api/admin/certs/<int:cert_id>", methods=["DELETE"])
+@admin_required
+@xrw_required
+def delete_cert(cert_id):
+    ok, error = cert_service.delete_cert(cert_id)
+    if not ok:
+        message, status = error
+        return fail(message, status)
+    return jsonify({"success": True, "ok": True, "id": cert_id})
+
+
+@bp.route("/api/admin/certs/<int:cert_id>/download", methods=["GET"])
+@admin_required
+def download_cert(cert_id):
+    part = request.args.get("part") or ""
+    info, error = cert_service.get_download(cert_id, part)
+    if error:
+        message, status = error
+        return fail(message, status)
+    try:
+        with open(info["path"], "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return fail("证书文件读取失败", 500)
+    resp = Response(raw, mimetype="application/x-pem-file")
+    resp.headers["Content-Disposition"] = (
+        'attachment; filename="%s"' % info["filename"])
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp

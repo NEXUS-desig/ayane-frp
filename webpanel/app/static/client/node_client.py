@@ -19,6 +19,8 @@
   CLOUDFRP_TOKEN / CLOUDFRP_INTERVAL / CLOUDFRP_MANAGE_FRPS
   CLOUDFRP_STATE_DIR / CLOUDFRP_CONFIG / CLOUDFRP_DONATED_BY / CLOUDFRP_LOG
   CLOUDFRP_VHOST_HTTP_PORT / CLOUDFRP_VHOST_HTTPS_PORT（frps 域名回源端口，0 关闭）
+  CLOUDFRP_REGION / CLOUDFRP_BANDWIDTH_MBPS / CLOUDFRP_ADMIN_PORT
+  CLOUDFRP_ALLOWED_PORTS / CLOUDFRP_EXPIRES_AT / CLOUDFRP_IS_OVERSEAS（节点元信息）
 """
 
 import argparse
@@ -78,6 +80,29 @@ def _env_bool(name, default=False):
     if raw is None:
         return default
     return str(raw).strip().lower() not in ("0", "false", "no", "off", "")
+
+
+def _clean_text(value, max_len=128):
+    """清洗上报用的文本字段：去控制字符、折叠空白并截断。"""
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:max_len]
+
+
+def _to_int(value, default=0):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _to_flag(value):
+    """把 True / 1 / 'true' / 'yes' 等统一为 0 或 1。"""
+    if isinstance(value, bool):
+        return 1 if value else 0
+    if isinstance(value, (int, float)):
+        return 1 if value else 0
+    return 1 if str(value or "").strip().lower() in ("1", "true", "yes", "on") else 0
 
 
 def _mask(secret):
@@ -333,13 +358,21 @@ class FRPNodeClient:
     def __init__(self, name, host, port, token, panel_url,
                  interval=DEFAULT_INTERVAL, node_id=None, node_token=None,
                  state_dir=None, config_path=None, donated_by=None,
-                 insecure=False):
+                 insecure=False, region="", bandwidth_mbps=0, admin_port=0,
+                 allowed_ports="", expires_at="", is_overseas=False):
         self.name = name or ""
         self.host = host
         self.port = int(port)
         self.auth_token = token or ""
         self.panel_url = (panel_url or "").rstrip("/")
         self.interval = max(5, min(int(interval or DEFAULT_INTERVAL), 300))
+        self.region = _clean_text(region, 64)
+        self.bandwidth_mbps = max(0, min(_to_int(bandwidth_mbps, 0), 1000000))
+        admin_port_value = _to_int(admin_port, 0)
+        self.admin_port = admin_port_value if 0 <= admin_port_value <= 65535 else 0
+        self.allowed_ports = _clean_text(allowed_ports, 512)
+        self.expires_at = _clean_text(expires_at, 32)
+        self.is_overseas = _to_flag(is_overseas)
         self.manage_frps = True          # --no-frps / CLOUDFRP_MANAGE_FRPS=0 时为 False
         self.state_dir = state_dir or _default_state_dir()
         self._firewall = _FirewallManager(self.state_dir)
@@ -654,6 +687,12 @@ class FRPNodeClient:
             'port': self.port,
             'auth_token': self.auth_token,
             'donated_by': self.donated_by or self.name,
+            'region': self.region,
+            'bandwidth_mbps': self.bandwidth_mbps,
+            'admin_port': self.admin_port,
+            'allowed_ports': self.allowed_ports,
+            'expires_at': self.expires_at,
+            'is_overseas': self.is_overseas,
         }
         if self.node_id:
             payload['node_id'] = self.node_id
@@ -1324,6 +1363,19 @@ def main(argv=None):
                         help='已有节点令牌（一般自动读取）')
     parser.add_argument('--donated-by', default=_env("DONATED_BY"),
                         help='捐赠者展示名称（默认使用节点名称）')
+    parser.add_argument('--region', default=_env("REGION"),
+                        help='节点地区（例如 香港 / 日本 / 青岛）')
+    parser.add_argument('--bandwidth-mbps', type=int, default=_env_int("BANDWIDTH_MBPS", 0),
+                        help='节点带宽上限 Mbps（0 = 未设置）')
+    parser.add_argument('--admin-port', type=int, default=_env_int("ADMIN_PORT", 0),
+                        help='节点管理端口（0 = 未设置）')
+    parser.add_argument('--allowed-ports', default=_env("ALLOWED_PORTS"),
+                        help='面板允许的远程端口范围（例如 10000-20000,30000）')
+    parser.add_argument('--expires-at', default=_env("EXPIRES_AT"),
+                        help='节点有效期（例如 2026-12-31）')
+    parser.add_argument('--is-overseas', action='store_true',
+                        default=_env_bool("IS_OVERSEAS", False),
+                        help='标记为海外节点')
     parser.add_argument('--insecure', action='store_true',
                         default=_env_bool("INSECURE", False),
                         help='HTTPS 面板使用自签名证书时跳过证书校验')
@@ -1383,6 +1435,12 @@ def main(argv=None):
         config_path=args.config,
         donated_by=args.donated_by,
         insecure=args.insecure,
+        region=args.region or "",
+        bandwidth_mbps=args.bandwidth_mbps,
+        admin_port=args.admin_port,
+        allowed_ports=args.allowed_ports or "",
+        expires_at=args.expires_at or "",
+        is_overseas=args.is_overseas,
     )
     client.manage_frps = not args.no_frps
     if args.once:

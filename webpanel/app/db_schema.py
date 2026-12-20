@@ -41,6 +41,7 @@ class SchemaMixin:
                     local_port INTEGER,
                     remote_port INTEGER,
                     use_encryption INTEGER DEFAULT 0,
+                    proxy_protocol TEXT DEFAULT '',
                     status TEXT DEFAULT 'stopped',
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (user_id) REFERENCES users(id)
@@ -74,7 +75,15 @@ class SchemaMixin:
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     approved INTEGER DEFAULT 0,
                     is_donated INTEGER DEFAULT 0,
-                    audit_status TEXT DEFAULT 'pending'
+                    audit_status TEXT DEFAULT 'pending',
+                    region TEXT DEFAULT '',
+                    bandwidth_mbps INTEGER DEFAULT 0,
+                    admin_port INTEGER DEFAULT 0,
+                    allowed_ports TEXT DEFAULT '',
+                    expires_at TEXT DEFAULT '',
+                    is_overseas INTEGER DEFAULT 0,
+                    latency_ms REAL,
+                    latency_checked_at TEXT DEFAULT ''
                 )
             ''')
             
@@ -232,6 +241,7 @@ class SchemaMixin:
                     local_port INT,
                     remote_port INT,
                     use_encryption TINYINT DEFAULT 0,
+                    proxy_protocol VARCHAR(8) DEFAULT '',
                     status VARCHAR(20) DEFAULT 'stopped',
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -265,7 +275,15 @@ class SchemaMixin:
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                     approved TINYINT DEFAULT 0,
                     is_donated TINYINT DEFAULT 0,
-                    audit_status VARCHAR(16) DEFAULT 'pending'
+                    audit_status VARCHAR(16) DEFAULT 'pending',
+                    region VARCHAR(64) DEFAULT '',
+                    bandwidth_mbps INT DEFAULT 0,
+                    admin_port INT DEFAULT 0,
+                    allowed_ports VARCHAR(255) DEFAULT '',
+                    expires_at VARCHAR(32) DEFAULT '',
+                    is_overseas TINYINT DEFAULT 0,
+                    latency_ms DOUBLE,
+                    latency_checked_at VARCHAR(32) DEFAULT ''
                 )
             ''')
             
