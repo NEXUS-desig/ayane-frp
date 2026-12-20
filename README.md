@@ -50,6 +50,7 @@ sudo ./start.sh --install-service [panel|frps|all]   # systemd 开机自启
   python reset_admin_password.py admin
   ```
 - 建议：面板端口只对可信网络开放，或用 Nginx/Caddy 反代并启用 HTTPS；frps 的 `auth.token` 必须与面板配置一致
+- HTTPS 加密与防护的完整步骤（Let's Encrypt DNS-01 + Nginx 模板 + 端口收缩 + 验证）见 **[docs/HTTPS-加密与防护.md](docs/HTTPS-加密与防护.md)**
 
 ## 目录结构
 

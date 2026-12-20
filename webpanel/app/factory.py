@@ -39,8 +39,11 @@ def create_app():
     )
     app.permanent_session_lifetime = timedelta(days=30)
 
-    # HTTPS 反代会注入 X-Forwarded-Proto: https，让生成的链接使用 https
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
+    # HTTPS 反代会注入 X-Forwarded-Proto: https，让生成的链接使用 https；
+    # 只信任一层反代（本机 nginx）传来的 X-Forwarded-For / Host，
+    # 使 request.remote_addr 与 request.host 仍是真实客户端信息（限流、登录锁定、
+    # 同源校验都依赖它们）。
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.session_interface = ProxyAwareSessionInterface()
 
     # ---- 安全中间件、数据层、API 蓝图、页面路由 ----
