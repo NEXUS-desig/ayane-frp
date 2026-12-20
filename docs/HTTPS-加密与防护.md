@@ -51,6 +51,7 @@ sudo nginx -t && sudo systemctl reload nginx
 模板里已经包含：
 
 - TLS 1.2/1.3、现代套件、会话缓存、OCSP stapling、`server_tokens off`
+- 若同机还有其它站点，80/443 等入口跳转请放在单独的入口配置里，不要和本文件重复监听
 - HSTS / nosniff / SAMEORIGIN / no-referrer 四个安全头（应用自身还发 CSP）
 - `POST /login` 每 IP 限速（应用内还有账号维度失败锁定）
 - 真实客户端 IP / Host / Proto 透传（`X-Forwarded-*`）
