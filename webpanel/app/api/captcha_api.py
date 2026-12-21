@@ -13,6 +13,8 @@ import time
 
 from flask import Blueprint, jsonify, request
 
+from .helpers import json_body
+
 bp = Blueprint("api_captcha", __name__)
 
 _TTL = 300
@@ -85,7 +87,7 @@ def new_captcha():
 
 @bp.route("/api/captcha/verify", methods=["POST"])
 def verify_captcha():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     cid = str(data.get("id") or "")
     raw_picks = data.get("picks") or []
     with _LOCK:

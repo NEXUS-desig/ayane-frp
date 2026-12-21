@@ -114,30 +114,56 @@ class Database(SchemaMixin, MigrationsMixin):
             conn.close()
     
     def _adapt_sql(self, sql):
-        """业务 SQL 统一使用 ? 占位；MySQL(pymysql) 需要 %s。"""
-        if self.use_mysql and "?" in sql:
-            return sql.replace("?", "%s")
-        return sql
+        """业务 SQL 统一使用 ? 占位；MySQL(pymysql) 需要 %s。
+
+        只替换引号字符串之外的 ?，避免把 LIKE '%?%' 之类的字面量误改成占位符。
+        """
+        if not self.use_mysql or "?" not in sql:
+            return sql
+        out = []
+        quote = None
+        for ch in sql:
+            if quote:
+                out.append(ch)
+                if ch == quote:
+                    quote = None
+            elif ch in ("'", '"', "`"):
+                quote = ch
+                out.append(ch)
+            elif ch == "?":
+                out.append("%s")
+            else:
+                out.append(ch)
+        return "".join(out)
+
+    @staticmethod
+    def _exec(cursor, sql, params=None):
+        """无参数时不传 args：pymysql 仅在 args 非 None 时做 % 格式化，
+        否则 SQL 里的字面量 %（如 LIKE '%定制%'）会被当成格式化符而报错。"""
+        if params:
+            cursor.execute(sql, params)
+        else:
+            cursor.execute(sql)
 
     def execute(self, sql, params=None):
         """执行 SQL 语句"""
         sql = self._adapt_sql(sql)
         with self.get_cursor() as cursor:
-            cursor.execute(sql, params or ())
+            self._exec(cursor, sql, params)
             return cursor.lastrowid
 
     def execute_rowcount(self, sql, params=None):
         """执行写语句并返回受影响行数（用于原子的 compare-and-set）。"""
         sql = self._adapt_sql(sql)
         with self.get_cursor() as cursor:
-            cursor.execute(sql, params or ())
+            self._exec(cursor, sql, params)
             return cursor.rowcount
-    
+
     def fetchone(self, sql, params=None):
         """查询单条记录"""
         sql = self._adapt_sql(sql)
         with self.get_cursor() as cursor:
-            cursor.execute(sql, params or ())
+            self._exec(cursor, sql, params)
             row = cursor.fetchone()
             if row is None:
                 return None
@@ -145,12 +171,12 @@ class Database(SchemaMixin, MigrationsMixin):
             if hasattr(row, 'keys'):
                 return dict(row)
             return row
-    
+
     def fetchall(self, sql, params=None):
         """查询多条记录"""
         sql = self._adapt_sql(sql)
         with self.get_cursor() as cursor:
-            cursor.execute(sql, params or ())
+            self._exec(cursor, sql, params)
             rows = cursor.fetchall()
             # 统一转为字典列表，兼容 sqlite3.Row 和 pymysql.DictCursor
             if rows and hasattr(rows[0], 'keys'):

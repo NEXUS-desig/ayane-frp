@@ -2,7 +2,7 @@
 from flask import Blueprint, jsonify, request
 
 from ..services import dpi_service
-from .helpers import admin_required, fail
+from .helpers import admin_required, fail, json_body
 
 bp = Blueprint("api_dpi", __name__)
 
@@ -21,7 +21,7 @@ def list_traffic_flags():
 @bp.route("/api/admin/traffic-flags/reenable", methods=["POST"])
 @admin_required
 def reenable_tunnel():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     tunnel_id = str(data.get("tunnel_id") or "").strip()
     if not tunnel_id:
         return fail("缺少 tunnel_id", 400)

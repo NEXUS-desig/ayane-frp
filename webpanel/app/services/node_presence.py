@@ -155,12 +155,13 @@ class PresenceMixin:
         if not node:
             return 'not_found'
 
-        # 验证 node_token（常量时间比较，避免时序侧信道）
-        expected = str(node.get('node_token') or '')
-        provided = str(node_token or '')
-        if not expected or not provided or not secrets.compare_digest(provided, expected):
+        # 验证 node_token（常量时间比较，避免时序侧信道；按字节比较以兼容任意 Unicode 输入）
+        from .node_validators import token_matches
+        if not token_matches(node_token, node.get('node_token')):
             return 'invalid_token'
 
+        if not isinstance(stats, dict):
+            stats = {}
         stats = cls._sanitize_stats(stats)
 
         # 检查是否需要重置每日流量（SQLite CURRENT_TIMESTAMP 为 UTC，日期同样用 UTC）
@@ -266,7 +267,9 @@ class PresenceMixin:
         主/备用节点都可能上报 proxy：同时匹配 node_id 与 backup_node_id。
         """
         reported = set()
-        for raw in (names or [])[:500]:
+        if not isinstance(names, (list, tuple)):
+            names = []
+        for raw in names[:500]:
             value = str(raw or "").strip()
             if value and len(value) <= 200 and all(ord(ch) >= 32 and ord(ch) != 127 for ch in value):
                 reported.add(value)

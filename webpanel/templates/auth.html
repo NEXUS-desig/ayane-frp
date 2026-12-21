@@ -24,7 +24,7 @@
   :root {
     color-scheme: light;
     --p-bg: #faf9f7; --p-surface: #f1efea; --p-card: #ffffff;
-    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #8a908d;
+    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #6c726e;
     --p-accent: #145c5c; --p-action: #145c5c; --p-action-hover: #0e4747; --p-action-ink: #ffffff;
     --p-accent-soft: #e4eded;
     --ok: #1d5c46; --err: #9b2c2c; --warn: #b45309;
@@ -55,69 +55,100 @@
                 fill .14s ease, stroke .14s ease, opacity .14s ease !important;
   }
   @media (prefers-reduced-motion: reduce) {
-    html.theme-switching, html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
-      transition: none !important;
-    }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
-
-  /* ===== 主题切换按钮（右上角固定） ===== */
-  .theme-toggle {
-    position: fixed; top: 16px; right: 16px; z-index: 50;
-    width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 6px;
-    background: var(--p-card); color: var(--p-muted); cursor: pointer;
-    display: grid; place-items: center;
-    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
-  }
-  .theme-toggle:hover { border-color: var(--p-muted); color: var(--p-ink); }
-  .theme-toggle:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
-  .theme-toggle svg { width: 17px; height: 17px; }
-  .theme-toggle .tt-moon { display: none; }
-  [data-theme="dark"] .theme-toggle .tt-sun { display: none; }
-  [data-theme="dark"] .theme-toggle .tt-moon { display: block; }
 
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; min-height: 100%; }
   body {
     background: var(--p-bg); color: var(--p-ink);
     font-family: var(--font-text); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
-    min-height: 100vh; display: grid; place-items: center; padding: 32px 20px;
+    min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+    padding: 0 24px 32px; position: relative;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(color-mix(in oklab, var(--p-ink) 8%, transparent) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(125deg, #000, transparent 68%);
+    -webkit-mask-image: linear-gradient(125deg, #000, transparent 68%);
   }
   a { color: var(--p-action); }
+  :where(a, button, input):focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
+  .skip-link {
+    position: fixed; left: 16px; top: 10px; z-index: 60; padding: 9px 14px;
+    border: 1px solid var(--p-action); border-radius: 4px; background: var(--p-card);
+    color: var(--p-ink); font-size: 13px; font-weight: 500; text-decoration: none;
+    transform: translateY(-160%); transition: transform .15s ease;
+  }
+  .skip-link:focus { transform: none; }
+
+  .auth-top {
+    width: min(1180px, 100%); margin: 0 auto; min-height: 68px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .topbar-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--p-ink); text-decoration: none; font: 600 15px/1 var(--font-display); }
+  .topbar-brand img { width: 25px; height: 25px; border-radius: 5px; }
+  .topbar-tag { font: 500 9.5px/1 var(--font-mono); letter-spacing: .1em; color: var(--p-faint); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
+  .auth-top__actions { display: flex; align-items: center; gap: 8px; }
+  .topbar-link { font-size: 13px; color: var(--p-muted); text-decoration: none; padding: 8px 4px; white-space: nowrap; }
+  .topbar-link:hover { color: var(--p-ink); text-decoration: underline; }
+  .theme-toggle {
+    width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 6px;
+    background: var(--p-card); color: var(--p-muted); cursor: pointer;
+    display: grid; place-items: center;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+  }
+  .theme-toggle:hover { border-color: var(--p-muted); color: var(--p-ink); }
+  .theme-toggle svg { width: 17px; height: 17px; }
+  .theme-toggle .tt-moon { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-sun { display: none; }
+  [data-theme="dark"] .theme-toggle .tt-moon { display: block; }
 
   /* ---------- the card ---------- */
   .auth {
-    width: min(420px, 100%); min-height: auto; min-width: 0;
+    width: min(430px, 100%); min-height: auto; min-width: 0; margin: auto;
     display: grid; grid-template-columns: 1fr;
     background: var(--p-card); border: 1px solid var(--line); border-radius: 8px;
-    overflow: hidden;
+    overflow: hidden; box-shadow: 0 24px 70px -48px rgba(0, 0, 0, .45);
   }
   .panel { padding: 36px 32px; display: flex; flex-direction: column; min-width: 0; }
   .form-login, .form-register, .form-group, .code-row, .input-wrap { min-width: 0; }
   .code-row .btn-code { flex: 0 0 auto; }
 
-  /* ---------- brand side: hidden for single-column utility layout ---------- */
-  .brand { display: none; }
+  /* ---------- brand side ---------- */
+  .brand {
+    display: none; position: relative; overflow: hidden;
+    padding: 38px 34px; background: #191a19; color: #f0efe9;
+    flex-direction: column; min-width: 0;
+  }
+  .brand::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(240, 239, 233, .13) 1px, transparent 1px);
+    background-size: 20px 20px;
+    mask-image: linear-gradient(150deg, #000, transparent 72%);
+    -webkit-mask-image: linear-gradient(150deg, #000, transparent 72%);
+  }
+  .brand > * { position: relative; }
+  .brand__eyebrow { font: 500 10px/1 var(--font-mono); letter-spacing: .12em; color: #9aa29d; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+  .brand__eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #63c9a3; box-shadow: 0 0 0 3px rgba(99, 201, 163, .12); }
   img.brand__mark { object-fit: cover; background: none; color: transparent; font-size: 0; }
   .brand__mark {
-    width: 44px; height: 44px; border-radius: 6px; display: grid; place-items: center;
-    background: var(--p-action-ink); color: var(--p-action);
-    font: 500 17px/1 var(--font-display); letter-spacing: -0.02em; margin-bottom: 20px;
+    width: 38px; height: 38px; border-radius: 7px; display: grid; place-items: center;
+    border: 1px solid rgba(240, 239, 233, .16); margin: 54px 0 22px;
   }
-  .brand__name { font: 600 26px/1.15 var(--font-display); letter-spacing: -0.02em; margin: 0 0 12px; }
-  .brand__desc { font-size: 15px; line-height: 1.7; color: var(--p-muted); margin: 0 0 36px; }
-  .brand ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .brand li { display: flex; align-items: baseline; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--p-muted); }
+  .brand__name { font: 600 30px/1.15 var(--font-display); letter-spacing: -0.025em; margin: 0 0 14px; color: #f0efe9; }
+  .brand__desc { font-size: 14.5px; line-height: 1.75; color: #aeb4af; margin: 0 0 32px; max-width: 32ch; }
+  .brand ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: branditem; }
+  .brand li { display: flex; align-items: baseline; gap: 12px; font-size: 13.5px; line-height: 1.5; color: #c4c9c5; padding: 10px 0; border-top: 1px solid rgba(240, 239, 233, .09); counter-increment: branditem; }
+  .brand li::before { content: "0" counter(branditem); font: 400 10px/1.5 var(--font-mono); color: #7fb8b3; flex: none; }
+  .brand__meta {
+    margin-top: auto; padding-top: 36px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    font: 400 10.5px/1.5 var(--font-mono); color: #8f9792; letter-spacing: .03em;
+  }
+  .brand__meta .is-ok { color: #63c9a3; }
 
   /* ---------- form head ---------- */
-  .logo { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; }
-  img.logo__mark { object-fit: cover; background: none; color: transparent; font-size: 0; }
-  .logo__mark {
-    width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
-    background: var(--p-action); color: var(--p-action-ink);
-    font: 500 12px/1 var(--font-display);
-  }
-  .logo__name { font: 600 15.5px/1 var(--font-display); letter-spacing: -0.01em; }
-
   .form-title { font: 600 24px/1.25 var(--font-display); letter-spacing: -0.015em; margin: 0 0 6px; }
   .form-subtitle { font-size: 14px; color: var(--p-muted); margin: 0 0 24px; }
 
@@ -141,7 +172,7 @@
   }
   .input-wrap input::placeholder { color: color-mix(in oklab, var(--p-muted) 70%, transparent); }
   .input-wrap input:hover { border-color: color-mix(in oklab, var(--p-ink) 30%, transparent); }
-  .input-wrap input:focus { border-color: var(--p-action); outline: none; }
+  .input-wrap input:focus { border-color: var(--p-action); outline: 2px solid color-mix(in oklab, var(--p-action) 55%, transparent); outline-offset: 1px; }
 
   .input-check-status { font-size: 13px; margin-top: 6px; min-height: 18px; }
   .input-check-status.ok { color: var(--ok); }
@@ -156,7 +187,7 @@
     transition: border-color .12s ease;
   }
   .code-row input:hover { border-color: color-mix(in oklab, var(--p-ink) 30%, transparent); }
-  .code-row input:focus { border-color: var(--p-action); outline: none; }
+  .code-row input:focus { border-color: var(--p-action); outline: 2px solid color-mix(in oklab, var(--p-action) 55%, transparent); outline-offset: 1px; }
   .btn-code {
     height: 44px; padding: 0 14px; border-radius: 4px; border: 1px solid var(--line);
     background: var(--p-card); color: var(--p-ink); font: 500 13.5px/1 var(--font-text);
@@ -166,7 +197,9 @@
   .btn-code:hover { border-color: var(--p-muted); }
   .btn-code:disabled { color: var(--p-muted); cursor: default; background: var(--p-bg); }
 
-  .checkbox-group { display: flex; align-items: center; gap: 8px; margin: 4px 0 18px; font-size: 13.5px; color: var(--p-muted); }
+  .checkbox-group { display: flex; align-items: center; gap: 9px; margin: 2px 0 16px; min-height: 32px; font-size: 13.5px; color: var(--p-muted); }
+  .checkbox-group input { width: 16px; height: 16px; margin: 0; accent-color: var(--p-action); }
+  .checkbox-group label { cursor: pointer; }
   .checkbox-group input { width: 16px; height: 16px; accent-color: var(--p-action); }
 
   /* ---------- captcha (flat) ---------- */
@@ -206,6 +239,13 @@
     transition: background-color .12s ease, border-color .12s ease;
   }
   .btn-submit:hover { background: var(--p-action-hover); border-color: var(--p-action-hover); }
+  .btn-submit:disabled { opacity: .65; cursor: wait; }
+  .captcha-track {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px;
+  }
+  .captcha-text { min-width: 0; font-size: 13.5px; color: var(--p-muted); }
+  .captcha-text.done { color: var(--ok); }
 
   /* ---------- switch ---------- */
   .form-switch { margin-top: 22px; font-size: 13.5px; color: var(--p-muted); }
@@ -233,19 +273,29 @@
 
   a:focus-visible, button:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
 
+  @media (min-width: 960px) {
+    .auth { width: min(880px, 100%); grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); }
+    .brand { display: flex; }
+    .panel { padding: 40px 40px 32px; justify-content: center; }
+  }
+  @media (max-width: 959px) {
+    .brand { display: none; }
+  }
   @media (max-width: 860px) {
-    body { padding: 16px; place-items: start center; }
+    body { padding: 0 16px 24px; }
+    .auth-top { min-height: 60px; }
     .panel { padding: 30px 24px; }
-    .theme-toggle { top: 10px; right: 10px; }
+    .form-note { padding-top: 18px; }
   }
   @media (max-width: 420px) {
+    body { padding: 0 12px 20px; }
     .panel { padding: 26px 20px; }
+    .form-title { font-size: 23px; }
+    .topbar-tag { display: none; }
   }
   /* 矮屏桌面：收紧纵向节奏，让注册视图也完整落在首屏 */
-  @media (min-width: 861px) and (max-height: 940px) {
-    body { padding: 16px 20px; }
-    .panel { padding: 28px 32px; }
-    .logo { margin-bottom: 20px; }
+  @media (min-width: 960px) and (max-height: 940px) {
+    .panel { padding: 28px 40px; }
     .form-title { font-size: 22px; margin-bottom: 6px; }
     .form-subtitle { margin-bottom: 18px; }
     .form-group { margin-bottom: 12px; }
@@ -254,31 +304,38 @@
     .captcha-wrap { margin-bottom: 14px; }
     .form-switch { margin-top: 16px; }
     .form-note { padding-top: 14px; }
+    .brand__mark { margin-top: 28px; }
   }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#formPanel">跳到表单</a>
 
-<button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
-  <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
-  <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
-</button>
+<header class="auth-top">
+  <a class="topbar-brand" href="/">
+    <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
+    <span>绫音FRP</span>
+    <span class="topbar-tag">FRP PANEL</span>
+  </a>
+  <div class="auth-top__actions">
+    <a class="topbar-link" href="/docs">使用文档</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
+      <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+      <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
+    </button>
+  </div>
+</header>
 
 <div class="auth">
   <!-- ========== 表单 ========== -->
-  <section class="panel form-panel show-login" id="formPanel">
-    <div class="logo">
-      <img class="logo__mark" src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
-      <span class="logo__name">绫音FRP</span>
-    </div>
-
+  <section class="panel form-panel show-login" id="formPanel" tabindex="-1">
     {# 服务端渲染的错误/成功提示：登录错误在 /login 路径、注册错误在 /register 路径返回，
        前端按路径决定显示哪个表单，提示放在两个表单共用的位置，避免被隐藏 #}
     {% if error %}
-    <div class="msg-box err">{{ error }}</div>
+    <div class="msg-box err" role="alert">{{ error }}</div>
     {% endif %}
     {% if success %}
-    <div class="msg-box ok">{{ success }}</div>
+    <div class="msg-box ok" role="status">{{ success }}</div>
     {% endif %}
 
     <!-- ===== 登录 ===== -->
@@ -309,7 +366,7 @@
         </div>
 
         <div class="captcha-wrap">
-          <div id="captchaTrack" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:4px;">
+          <div id="captchaTrack" class="captcha-track">
             <span class="captcha-text" id="captchaText">绫音FRP 安全验证</span>
             <button type="button" id="captchaSlider" class="btn-code" style="height:34px;padding:0 12px;border-radius:4px;">点击验证</button>
           </div>
@@ -335,7 +392,7 @@
             <svg class="input-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="5.5" r="2.8"/><path d="M2.8 13.5c.7-2.6 2.8-4 5.2-4s4.5 1.4 5.2 4"/></svg>
             <input id="regUsername" type="text" name="username" placeholder="输入用户名" required autocomplete="username">
           </div>
-          <div class="input-check-status wait" id="regUsernameStatus"></div>
+          <div class="input-check-status wait" id="regUsernameStatus" aria-live="polite"></div>
         </div>
 
         <div class="form-group">
@@ -344,10 +401,10 @@
             <svg class="input-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.5"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg>
             <input id="regPassword" type="password" name="password" placeholder="设置密码" required autocomplete="new-password">
           </div>
-          <div class="pwd-strength-bar" id="pwdStrengthBar">
+          <div class="pwd-strength-bar" id="pwdStrengthBar" role="progressbar" aria-label="密码强度" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
             <div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div><div class="seg"></div>
           </div>
-          <div class="pwd-strength-text" id="pwdStrengthText"></div>
+          <div class="pwd-strength-text" id="pwdStrengthText" aria-live="polite"></div>
         </div>
 
         <div class="form-group">
@@ -356,7 +413,7 @@
             <svg class="input-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m2.5 4.5 5.5 4 5.5-4"/></svg>
             <input id="regEmail" type="email" name="email" placeholder="输入邮箱地址" required autocomplete="email">
           </div>
-          <div class="input-check-status wait" id="regEmailStatus"></div>
+          <div class="input-check-status wait" id="regEmailStatus" aria-live="polite"></div>
         </div>
 
         <div class="form-group">
@@ -366,7 +423,7 @@
                    placeholder="6 位验证码" required autocomplete="one-time-code">
             <button type="button" class="btn-code" id="sendCodeBtn" onclick="sendRegCode()">发送验证码</button>
           </div>
-          <div class="input-check-status wait" id="regCodeStatus"></div>
+          <div class="input-check-status wait" id="regCodeStatus" aria-live="polite"></div>
         </div>
 
         <button type="submit" class="btn-submit" id="registerSubmitBtn">注 册</button>
@@ -380,15 +437,17 @@
 
   <!-- ========== 品牌 ========== -->
   <aside class="brand">
+    <div class="brand__eyebrow">Route map / 线路运行中</div>
     <img class="brand__mark" src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
-    <p class="brand__name">绫音FRP</p>
-    <p class="brand__desc">高速、稳定、安全的 FRP 内网穿透服务，基于开源 FRP 技术构建。</p>
+    <p class="brand__name">把内网服务<br>接上公网线路</p>
+    <p class="brand__desc">基于开源 FRP 的内网穿透面板。建隧道、取配置、看流量，都在一个浏览器标签里完成。</p>
     <ul>
       <li>TCP / UDP / HTTP / HTTPS 多协议</li>
       <li>TLS 加密传输 + Token 身份验证</li>
       <li>Web 面板一键创建隧道</li>
       <li>实时监控隧道与流量</li>
     </ul>
+    <div class="brand__meta"><span class="is-ok">● 面板在线</span><span>HEARTBEAT / 10s</span></div>
   </aside>
 </div>
 
@@ -437,11 +496,16 @@
     const hasSuccess = !!document.querySelector('.msg-box.ok');
     let isLogin = hasSuccess ? true : !onRegisterPath;
 
-    const updateToggle = function() {
+    const updateToggle = function(focusTitle) {
       formPanel.className = 'panel form-panel ' + (isLogin ? 'show-login' : 'show-register');
+      document.title = (isLogin ? '登录' : '注册') + ' · 绫音FRP';
+      if (focusTitle) {
+        const title = formPanel.querySelector(isLogin ? '.form-login .form-title' : '.form-register .form-title');
+        if (title) { title.setAttribute('tabindex', '-1'); title.focus(); }
+      }
     };
 
-    const flip = function() { isLogin = !isLogin; updateToggle(); resetSlider(); };
+    const flip = function() { isLogin = !isLogin; updateToggle(true); resetSlider(); };
     toggleBtn.addEventListener('click', flip);
     if (toggleBtn2) toggleBtn2.addEventListener('click', flip);
     updateToggle();
@@ -453,10 +517,16 @@
         openCaptcha();
         return false;
       }
+      const submit = document.querySelector('#loginForm button[type="submit"]');
+      if (submit) { submit.disabled = true; submit.textContent = '登录中…'; }
       return true;
     };
 
-    window.handleRegisterSubmit = function() { return true; };
+    window.handleRegisterSubmit = function() {
+      const submit = document.querySelector('#registerForm button[type="submit"]');
+      if (submit) { submit.disabled = true; submit.textContent = '创建中…'; }
+      return true;
+    };
 
     /* 4. 密码强度 */
     const pwdInput = document.getElementById('regPassword');
@@ -490,6 +560,8 @@
         if (val.length === 0) {
           strengthSegs.forEach(function(s) { s.style.background = segRest; });
           strengthText.textContent = '';
+          var bar = document.getElementById('pwdStrengthBar');
+          if (bar) bar.setAttribute('aria-valuenow', '0');
           return;
         }
         var score = getPwdScore(val);
@@ -499,6 +571,8 @@
         }
         strengthText.style.color = info.color;
         strengthText.textContent = '密码强度：' + info.label;
+        var bar2 = document.getElementById('pwdStrengthBar');
+        if (bar2) { bar2.setAttribute('aria-valuenow', String(Math.min(5, score + 1))); bar2.setAttribute('aria-valuetext', info.label); }
       });
     }
 

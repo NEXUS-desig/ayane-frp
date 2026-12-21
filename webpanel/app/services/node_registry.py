@@ -70,9 +70,8 @@ class RegistryMixin:
 
         if existing:
             # 节点已存在：必须先通过 node_token 认证，避免任意请求劫持节点
-            provided = str(data.get('node_token') or '')
-            expected = str(existing.get('node_token') or '')
-            if not provided or not expected or not secrets.compare_digest(provided, expected):
+            from .node_validators import token_matches
+            if not token_matches(data.get('node_token'), existing.get('node_token')):
                 return False, '节点已存在，请提供有效的 node_token 以更新', None
             # 保留 node_token / approved / audit_status / status 等既有状态
             db.execute('''
@@ -87,19 +86,26 @@ class RegistryMixin:
                   features['region'], features['bandwidth_mbps'], features['admin_port'],
                   features['allowed_ports'], features['expires_at'], features['is_overseas'],
                   node_id))
-            return True, '节点更新成功', expected
+            return True, '节点更新成功', str(existing.get('node_token') or '')
         else:
             # 新建节点：approved=0 / audit_status=pending（等待管理员审核），所有注册节点均为捐赠节点
             node_token = cls.generate_node_token()
-            db.execute('''
-                INSERT INTO nodes
-                (node_id, name, host, port, auth_token, node_token, donated_by, status,
-                 approved, is_donated, audit_status,
-                 region, bandwidth_mbps, admin_port, allowed_ports, expires_at, is_overseas)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'offline', 0, 1, 'pending', ?, ?, ?, ?, ?, ?)
-            ''', (node_id, name, host, port, auth_token, node_token, donated_by,
-                  features['region'], features['bandwidth_mbps'], features['admin_port'],
-                  features['allowed_ports'], features['expires_at'], features['is_overseas']))
+            try:
+                db.execute('''
+                    INSERT INTO nodes
+                    (node_id, name, host, port, auth_token, node_token, donated_by, status,
+                     approved, is_donated, audit_status,
+                     region, bandwidth_mbps, admin_port, allowed_ports, expires_at, is_overseas)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'offline', 0, 1, 'pending', ?, ?, ?, ?, ?, ?)
+                ''', (node_id, name, host, port, auth_token, node_token, donated_by,
+                      features['region'], features['bandwidth_mbps'], features['admin_port'],
+                      features['allowed_ports'], features['expires_at'], features['is_overseas']))
+            except Exception as exc:
+                # 并发注册同一 node_id：唯一约束冲突时按已存在处理
+                if "unique" in str(exc).lower() or "duplicate" in str(exc).lower():
+                    return False, '节点已存在，请提供有效的 node_token 以更新', None
+                print("[!] 节点注册写入失败: %s" % exc)
+                return False, '节点注册失败，请稍后重试', None
             return True, '节点注册成功，等待管理员审核', node_token
 
     @classmethod
@@ -245,13 +251,19 @@ class RegistryMixin:
         
         if not new_name or not new_name.strip():
             return False, '节点名称不能为空'
-        
+
+        cleaned = re.sub(r'[\x00-\x1f\x7f]', '', str(new_name)).strip()[:100]
+        if not cleaned:
+            return False, '节点名称不能为空'
+        if any(ch in cleaned for ch in '"\'`\\$;&|<>'):
+            return False, '节点名称包含不安全字符'
+
         node = cls.get_node_by_id(node_id)
         if not node:
             return False, '节点不存在'
-        
+
         db.execute('UPDATE nodes SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE node_id = ?',
-                   (new_name.strip(), node_id))
+                   (cleaned, node_id))
         return True, '节点名称修改成功'
 
     @staticmethod

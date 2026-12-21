@@ -4,9 +4,28 @@
 import random
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, time as dtime, timedelta, timezone
 from app.database import db
 from config import config
+from .node_features import BEIJING_TZ, beijing_today
+
+
+def _beijing_date(value):
+    """把数据库时间（约定为 UTC，兼容 naive datetime / 字符串）转为北京时间日期。"""
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        try:
+            dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(BEIJING_TZ).date()
+
+
+def _utc_stamp():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 
 class PointsService:
@@ -35,77 +54,83 @@ class PointsService:
     
     @classmethod
     def checkin(cls, user_id):
-        """用户签到（原子操作，防止并发重复发放积分）"""
-        today = datetime.now().strftime('%Y-%m-%d')
+        """用户签到（原子操作，防止并发重复发放积分；自然日按北京时间）"""
+        today = beijing_today()
 
-        # 计算签到积分：基础随机 1-2000（可通过 .env 调整）+ 会员积分加成
+        # 计算签到积分：基础随机 1-2000（可通过 .env 调整）+ 有效会员积分加成
         low = max(0, int(getattr(config, "CHECKIN_POINTS_MIN", 1)))
         high = max(low, int(getattr(config, "CHECKIN_POINTS_MAX", 2000)))
         points = random.randint(low, high)
         bonus = 0
         try:
-            row = db.fetchone(
-                "SELECT l.points_bonus FROM users u JOIN membership_levels l ON l.id = u.membership_level "
-                "WHERE u.id = ?", (user_id,))
-            if row:
-                bonus = int(row.get("points_bonus") or 0)
+            from .user_service import user_service
+            u = db.fetchone("SELECT * FROM users WHERE id = ?", (user_id,))
+            level = user_service._level_row(u) if u else None
+            if level:
+                bonus = int(level.get("points_bonus") or 0)
         except Exception:
             bonus = 0
+        bonus = max(0, min(bonus, 1000))
         if bonus > 0:
             points += int(round(points * bonus / 100.0))
         points = min(high, max(low, points))
 
-        # 单条 UPDATE 完成 compare-and-set：只有更新成功（rowcount=1）才发放奖励
-        updated = db.execute_rowcount('''
-            UPDATE users SET
-                points = COALESCE(points, 0) + ?,
-                last_checkin_date = ?
-            WHERE id = ? AND (last_checkin_date IS NULL OR last_checkin_date != ?)
-        ''', (points, today, user_id, today))
-        if updated != 1:
-            return False, '今天已经签到过了'
-
-        # 记录签到（仅在原子更新成功后）
-        db.execute('''
-            INSERT INTO checkins (user_id, points) VALUES (?, ?)
-        ''', (user_id, points))
+        # 同一事务内 compare-and-set + 写签到记录：要么都成功，要么都回滚
+        adapt = db._adapt_sql
+        with db.transaction(immediate=True) as conn:
+            cur = conn.cursor()
+            cur.execute(adapt('''
+                UPDATE users SET
+                    points = COALESCE(points, 0) + ?,
+                    last_checkin_date = ?
+                WHERE id = ? AND (last_checkin_date IS NULL OR last_checkin_date != ?)
+            '''), (points, today, user_id, today))
+            if cur.rowcount != 1:
+                return False, '今天已经签到过了'
+            cur.execute(adapt('''
+                INSERT INTO checkins (user_id, points, created_at) VALUES (?, ?, ?)
+            '''), (user_id, points, _utc_stamp()))
 
         message = f'签到成功，获得 {points} 积分'
         if bonus > 0:
             message += f'（会员加成 {bonus}%）'
         return True, {'points': points, 'message': message}
-    
+
     @staticmethod
     def get_checkin_stats(user_id):
-        """获取签到统计"""
+        """获取签到统计（自然日按北京时间；created_at 按 UTC 存储后换算）"""
         # 总签到次数
         total = db.fetchone(
             'SELECT COUNT(*) as count FROM checkins WHERE user_id = ?',
             (user_id,)
         )['count']
-        
-        # 本月签到次数
-        month_start = datetime.now().replace(day=1).strftime('%Y-%m-%d')
+
+        today_bj = datetime.now(BEIJING_TZ).date()
+        month_start_bj = today_bj.replace(day=1)
+        month_start_utc = datetime.combine(
+            month_start_bj, dtime.min, tzinfo=BEIJING_TZ).astimezone(timezone.utc)
         month = db.fetchone(
             'SELECT COUNT(*) as count FROM checkins WHERE user_id = ? AND created_at >= ?',
-            (user_id, month_start)
+            (user_id, month_start_utc.strftime('%Y-%m-%d %H:%M:%S'))
         )['count']
-        
-        # 连续签到天数
+
+        # 连续签到天数（只取最近 400 条，避免历史数据无限增长拖慢查询）
         streak = 0
-        checkins = db.fetchall(
-            'SELECT DATE(created_at) as date FROM checkins WHERE user_id = ? ORDER BY created_at DESC',
+        rows = db.fetchall(
+            'SELECT created_at FROM checkins WHERE user_id = ? ORDER BY id DESC LIMIT 400',
             (user_id,)
-        )
-        if checkins:
-            today = datetime.now().date()
-            for i, c in enumerate(checkins):
-                expected_date = today - timedelta(days=i)
-                if c['date'] == expected_date.strftime('%Y-%m-%d'):
-                    streak += 1
-                else:
-                    break
-        
+        ) or []
+        dates = set()
+        for r in rows:
+            d = _beijing_date(r.get('created_at'))
+            if d is not None:
+                dates.add(d)
+        for i in range(len(dates) + 1):
+            if (today_bj - timedelta(days=i)) in dates:
+                streak += 1
+            else:
+                break
+
         return {'total': total, 'month': month, 'streak': streak}
     
     @staticmethod

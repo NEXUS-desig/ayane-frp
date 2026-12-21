@@ -5,6 +5,7 @@
   第 2 次  disabled  自动停用该隧道（客户端无法再获取配置）
   第 3 次+ banned    临时封禁账号 24 小时并发送邮件警告
 """
+import math
 import threading
 from datetime import datetime, timedelta
 
@@ -59,6 +60,8 @@ def _normalize(item):
         entropy = float(item.get("entropy") or 0)
     except (TypeError, ValueError):
         entropy = 0.0
+    if not math.isfinite(entropy):
+        entropy = 0.0
     return {
         "port": port,
         "peer": _clean(item.get("peer"), 64),
@@ -72,8 +75,9 @@ def _normalize(item):
 def _find_tunnel(node_id, port):
     return db.fetchone(
         "SELECT tunnel_id, user_id, name FROM tunnels "
-        "WHERE node_id = ? AND remote_port = ? ORDER BY id DESC LIMIT 1",
-        (node_id, port))
+        "WHERE (node_id = ? OR backup_node_id = ?) AND remote_port = ? "
+        "ORDER BY CASE WHEN node_id = ? THEN 0 ELSE 1 END, id DESC LIMIT 1",
+        (node_id, node_id, port, node_id))
 
 
 def _count_recent(tunnel_id, days=ESCALATION_DAYS):
@@ -186,7 +190,11 @@ def handle_flag(node_id, item):
 
 
 def recent(limit=100):
-    limit = max(1, min(int(limit or 100), 500))
+    try:
+        limit = int(limit or 100)
+    except (TypeError, ValueError):
+        limit = 100
+    limit = max(1, min(limit, 500))
     rows = db.fetchall(
         "SELECT f.*, u.username AS username, t.name AS tunnel_name "
         "FROM traffic_flags f LEFT JOIN users u ON u.id = f.user_id "
@@ -215,5 +223,8 @@ def stats():
 
 
 def reenable(tunnel_id):
-    return db.execute_rowcount(
-        "UPDATE tunnels SET disabled = 0 WHERE tunnel_id = ?", (tunnel_id,)) > 0
+    row = db.fetchone("SELECT disabled FROM tunnels WHERE tunnel_id = ?", (tunnel_id,))
+    if not row or not int(row.get("disabled") or 0):
+        return False
+    db.execute("UPDATE tunnels SET disabled = 0 WHERE tunnel_id = ?", (tunnel_id,))
+    return True

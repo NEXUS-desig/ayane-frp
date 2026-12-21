@@ -10,20 +10,20 @@ from ..services.user_service import user_service
 from ..services import email_service
 from ..services.tunnel_service import tunnel_service
 from ..services import server_service
-from .helpers import fail, login_required, row_to_dict
+from .helpers import fail, login_required, row_to_dict, json_body
 
 bp = Blueprint("api_user", __name__)
 
 
 @bp.route("/api/check-username")
 def check_username():
-    user = user_service.get_by_username(request.args.get("username"))
+    user = user_service.get_by_username((request.args.get("username") or "").strip())
     return jsonify({"exists": user is not None})
 
 
 @bp.route("/api/check-email")
 def check_email():
-    user = user_service.get_by_email(request.args.get("email"))
+    user = user_service.get_by_email((request.args.get("email") or "").strip().lower())
     return jsonify({"exists": user is not None})
 
 
@@ -44,7 +44,7 @@ def user_info():
         "membership_expiry": user.get("membership_expiry", ""),
         "created_at": user.get("created_at", ""),
         "tunnel_count": tunnel_count,
-        "role": (user.get("role") if hasattr(user, "get") else None) or ("admin" if user["username"] == "admin" else "user"),
+        "role": (user.get("role") if hasattr(user, "get") else None) or "user",
         "qq": user.get("qq", ""),
         "phone": user.get("phone", ""),
         "wechat": user.get("wechat", ""),
@@ -64,7 +64,7 @@ def user_info():
 @bp.route("/api/regenerate-token", methods=["POST"])
 @login_required
 def regenerate_token():
-    data = request.json or {}
+    data = json_body()
     ok, msg = email_service.consume_code(session["user_id"], "regenerate_token", data.get("email_code", ""))
     if not ok:
         return fail(msg, 403, code="EMAIL_CODE_REQUIRED")
@@ -75,16 +75,19 @@ def regenerate_token():
 @bp.route("/api/update-password", methods=["POST"])
 @login_required
 def update_password():
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_password(
         session["username"], data.get("current_password"), data.get("new_password"))
+    if success:
+        fresh = user_service.get_by_username(session["username"])
+        session["pw"] = user_service.password_fingerprint((fresh or {}).get("password"))
     return jsonify({"success": success, "message": message})
 
 
 @bp.route("/api/update-email", methods=["POST"])
 @login_required
 def update_email():
-    data = request.json or {}
+    data = json_body()
     password = data.get("current_password") or ""
     if not password:
         return jsonify({"success": False, "message": "请输入当前密码"}), 403
@@ -98,7 +101,7 @@ def update_email():
 @bp.route("/api/update-username", methods=["POST"])
 @login_required
 def update_username():
-    data = request.json or {}
+    data = json_body()
     name = (data.get("username") or "").strip()
     success, message = user_service.update_username(session["user_id"], name)
     if success:
@@ -134,7 +137,7 @@ def create_server_order():
 @bp.route("/api/update-phone", methods=["POST"])
 @login_required
 def update_phone():
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_phone(session["user_id"], data.get("phone"))
     return jsonify({"success": success, "message": message}), (200 if success else 400)
 
@@ -142,7 +145,7 @@ def update_phone():
 @bp.route("/api/update-wechat", methods=["POST"])
 @login_required
 def update_wechat():
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_wechat(session["user_id"], data.get("wechat"))
     return jsonify({"success": success, "message": message}), (200 if success else 400)
 
@@ -150,7 +153,7 @@ def update_wechat():
 @bp.route("/api/update-qq", methods=["POST"])
 @login_required
 def update_qq():
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_qq(session["user_id"], data.get("qq"))
     return jsonify({"success": success, "message": message})
 
@@ -252,7 +255,7 @@ def remove_background():
 @bp.route("/api/realname/submit", methods=["POST"])
 @login_required
 def submit_realname():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     success, message = user_service.submit_realname(
         session["user_id"], data.get("real_name"), data.get("id_number"))
     return jsonify({"success": success, "message": message}), (200 if success else 400)
@@ -261,7 +264,7 @@ def submit_realname():
 @bp.route("/api/delete-account", methods=["POST"])
 @login_required
 def delete_account():
-    data = request.json or {}
+    data = json_body()
     ok, msg = email_service.consume_code(session["user_id"], "delete_account", data.get("email_code", ""))
     if not ok:
         return fail(msg, 403, code="EMAIL_CODE_REQUIRED")
@@ -274,7 +277,7 @@ def delete_account():
 @bp.route("/api/stop-all-tunnels", methods=["POST"])
 @login_required
 def stop_all_tunnels():
-    data = request.json or {}
+    data = json_body()
     ok, msg = email_service.consume_code(session["user_id"], "stop_all_tunnels", data.get("email_code", ""))
     if not ok:
         return fail(msg, 403, code="EMAIL_CODE_REQUIRED")

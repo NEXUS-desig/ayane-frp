@@ -214,7 +214,11 @@ class MigrationsMixin:
         col = "VARCHAR(16) DEFAULT 'user'" if self.use_mysql else "TEXT DEFAULT 'user'"
         self._add_column("users", "role", col)
         try:
-            self.execute("UPDATE users SET role = 'admin' WHERE username = 'admin'")
+            # 仅在库中还没有任何管理员时，才把名为 admin 的账号提升为管理员。
+            # 否则管理员改名后，他人注册的 'admin' 会在下次启动被误提升（提权）。
+            has_admin = self.fetchone("SELECT 1 AS ok FROM users WHERE role = 'admin' LIMIT 1")
+            if not has_admin:
+                self.execute("UPDATE users SET role = 'admin' WHERE username = 'admin'")
             self.execute("UPDATE users SET role = 'user' WHERE role IS NULL")
         except Exception:
             pass

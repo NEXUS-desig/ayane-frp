@@ -2,7 +2,7 @@
 from flask import Blueprint, request, jsonify, session
 
 from ..services.points_service import points_service, redeem_code_service
-from .helpers import login_required, admin_required, row_to_dict
+from .helpers import login_required, admin_required, row_to_dict, json_body
 from .captcha_api import captcha_ok
 
 bp = Blueprint("api_points", __name__)
@@ -11,7 +11,7 @@ bp = Blueprint("api_points", __name__)
 @bp.route("/api/checkin", methods=["POST"])
 @login_required
 def checkin():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     if not captcha_ok(data.get("captcha_id")):
         return jsonify({"success": False, "message": "请完成图片验证码"}), 403
     success, result = points_service.checkin(session["user_id"])
@@ -49,7 +49,7 @@ def membership_levels():
 @bp.route("/api/membership/exchange", methods=["POST"])
 @login_required
 def membership_exchange():
-    data = request.json or {}
+    data = json_body()
     success, message = points_service.exchange_membership(
         session["user_id"], data.get("level_id"))
     return jsonify({"success": success, "message": message})
@@ -59,7 +59,7 @@ def membership_exchange():
 @bp.route("/api/redeem-code", methods=["POST"])
 @login_required
 def redeem_code():
-    data = request.json or {}
+    data = json_body()
     success, message = redeem_code_service.use_code(session["user_id"], data.get("code"))
     return jsonify({"success": success, "message": message})
 
@@ -74,7 +74,7 @@ def get_redeem_codes():
 @bp.route("/api/admin/redeem-codes", methods=["POST"])
 @admin_required
 def create_redeem_code():
-    data = request.json or {}
+    data = json_body()
     success, result = redeem_code_service.create_code(data, session["user_id"])
     if success:
         return jsonify({"success": True, "code": result})

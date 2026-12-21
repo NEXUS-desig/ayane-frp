@@ -21,6 +21,25 @@ class ProxyAwareSessionInterface(SecureCookieSessionInterface):
         return bool(request.is_secure or app.config.get("SESSION_COOKIE_SECURE", False))
 
 
+class ConditionalProxyFix:
+    """仅当直连对端是受信反代（默认本机回环）时才采信 X-Forwarded-*。
+
+    面板端口可能直接暴露在公网；若无条件信任 X-Forwarded-For / Host，任何客户端
+    都能伪造来源 IP 绕过限流、登录锁定与封禁，或伪造 Host 影响链接生成。
+    """
+
+    def __init__(self, wsgi_app, proxies, **kwargs):
+        self.app = wsgi_app
+        self.proxies = {str(p).strip() for p in proxies if str(p).strip()}
+        self._proxy = ProxyFix(wsgi_app, **kwargs)
+
+    def __call__(self, environ, start_response):
+        peer = str(environ.get("REMOTE_ADDR") or "").strip()
+        if peer in self.proxies:
+            return self._proxy(environ, start_response)
+        return self.app(environ, start_response)
+
+
 def create_app():
     app = Flask(
         __name__,
@@ -41,9 +60,9 @@ def create_app():
 
     # HTTPS 反代会注入 X-Forwarded-Proto: https，让生成的链接使用 https；
     # 只信任一层反代（本机 nginx）传来的 X-Forwarded-For / Host，
-    # 使 request.remote_addr 与 request.host 仍是真实客户端信息（限流、登录锁定、
-    # 同源校验都依赖它们）。
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    # 且仅当直连对端属于 TRUSTED_PROXIES 时才采信，避免公网直连客户端伪造 IP/Host。
+    trusted = str(getattr(config, "TRUSTED_PROXIES", "") or "").split(",")
+    app.wsgi_app = ConditionalProxyFix(app.wsgi_app, trusted, x_for=1, x_proto=1, x_host=1)
     app.session_interface = ProxyAwareSessionInterface()
 
     # ---- 安全中间件、数据层、API 蓝图、页面路由 ----

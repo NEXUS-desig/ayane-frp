@@ -25,7 +25,7 @@
   :root {
     color-scheme: light;
     --p-bg: #faf9f7; --p-surface: #f1efea; --p-card: #ffffff;
-    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #8a908d;
+    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #6c726e;
     --p-action: #145c5c; --p-action-hover: #0e4747; --p-action-ink: #ffffff;
     --line: rgba(27, 28, 27, .14);
     --line-soft: rgba(27, 28, 27, .08);
@@ -71,16 +71,20 @@
   html { scroll-padding-top: 88px; }
   html, body { margin: 0; background: var(--p-bg); color: var(--p-ink); }
   body { font-family: var(--font-text); -webkit-font-smoothing: antialiased; font-size: 14px;
-         display: flex; flex-direction: column; min-height: 100vh;
-         padding-bottom: 116px; }
+         display: flex; flex-direction: column; min-height: 100vh; }
   .layout { width: 100%; flex: 1 0 auto; }
-  footer.foot {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
-    background: var(--p-bg);
-    border-top: 1px solid var(--line);
-    margin-top: 0;
+  :where(a, button, summary):focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
+  .skip-link {
+    position: fixed; left: 16px; top: 10px; z-index: 50;
+    padding: 9px 14px; border: 1px solid var(--p-action); border-radius: 4px;
+    background: var(--p-card); color: var(--p-ink); font-size: 13px; font-weight: 500;
+    text-decoration: none; transform: translateY(-160%); transition: transform .15s ease;
   }
-  @media (max-width: 640px) { body { padding-bottom: 150px; } }
+  .skip-link:focus { transform: none; }
+  footer.foot {
+    flex: none; margin-top: 24px; background: var(--p-bg);
+    border-top: 1px solid var(--line);
+  }
 
   header.top {
     position: sticky; top: 0; z-index: 10; background: var(--p-bg);
@@ -121,6 +125,8 @@
     transition: background-color .12s ease, color .12s ease;
   }
   .toc a:hover { background: var(--p-surface); color: var(--p-ink); }
+  .toc a[aria-current="true"] { background: var(--p-surface); color: var(--p-ink); }
+  .toc a[aria-current="true"] .toc__num { color: var(--p-action); }
   .toc__num { font: 400 11px/1 var(--font-mono); color: var(--p-faint); }
 
   article.doc { min-width: 0; }
@@ -132,12 +138,21 @@
   article.doc p, article.doc li { font-size: 14.5px; line-height: 1.85; color: var(--p-muted); }
   article.doc strong { color: var(--p-ink); font-weight: 500; }
   article.doc pre {
-    background: var(--p-card); border: 1px solid var(--line); border-radius: 6px;
+    position: relative; background: var(--p-card); border: 1px solid var(--line); border-radius: 6px;
     padding: 12px 14px; font: 400 12.5px/1.7 var(--font-mono); color: var(--p-ink);
     overflow-x: auto; margin: 8px 0 16px;
   }
-  article.doc code { font-family: var(--font-mono); font-size: 12.5px; background: var(--p-surface); padding: 1px 5px; border-radius: 3px; color: var(--p-ink); }
+  article.doc pre.has-copy { padding-right: 68px; }
+  article.doc code { font-family: var(--font-mono); font-size: 12.5px; background: var(--p-surface); padding: 1px 5px; border-radius: 3px; color: var(--p-ink); overflow-wrap: anywhere; }
   article.doc pre code { background: none; padding: 0; }
+  .code-copy {
+    position: absolute; top: 7px; right: 7px; height: 26px; padding: 0 9px;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--p-card);
+    color: var(--p-muted); font: 500 11.5px/1 var(--font-text); cursor: pointer;
+  }
+  .code-copy:hover { color: var(--p-ink); border-color: var(--p-muted); }
+  .code-copy:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
+  @media (min-width: 641px) { .code-copy { opacity: 0; transition: opacity .12s ease; } pre:hover .code-copy, .code-copy:focus { opacity: 1; } }
   article.doc table { width: 100%; border-collapse: collapse; margin: 8px 0 18px; font-size: 13.5px; min-width: 520px; }
   article.doc .table-scroll { overflow-x: auto; margin: 8px 0 18px; }
   article.doc .table-scroll table { margin: 0; }
@@ -154,23 +169,43 @@
   .foot__in a:hover { color: var(--p-ink); }
 
   @media (max-width: 900px) {
-    .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 24px; }
+    .layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 24px 24px 56px; }
     .toc { position: static; border: 1px solid var(--line); border-radius: 6px; padding: 14px; background: var(--p-card); }
     .toc ul { grid-template-columns: 1fr 1fr; gap: 0 12px; }
   }
   @media (max-width: 640px) {
-    .top__bar { padding: 0 16px; }
-    .top a.btn { padding: 0 10px; }
-    .layout { padding-left: 16px; padding-right: 16px; }
+    .top__bar { padding: 0 16px; height: 56px; gap: 7px; }
+    .top a.btn { padding: 0 11px; font-size: 13px; white-space: nowrap; }
+    .top a.btn--download { width: 36px; padding: 0; justify-content: center; }
+    .top a.btn--download .btn-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .top a.btn--download svg { width: 16px; height: 16px; }
+    .layout { padding: 18px 16px 48px; gap: 16px; }
+    .toc { padding: 12px 10px; }
+    .toc a { padding: 7px 6px; gap: 6px; }
+    .toc ul { gap: 0 4px; }
+    article.doc h1.page-title { font-size: 26px; }
+    article.doc h2 { margin-top: 32px; padding-top: 20px; }
+    article.doc table { min-width: 0; table-layout: fixed; }
+    article.doc th, article.doc td { padding: 7px 6px; overflow-wrap: anywhere; }
+    article.doc td:first-child { white-space: normal; word-break: break-word; }
+    article.doc pre { font-size: 11.5px; padding: 11px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    article.doc pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+    article.doc pre.has-copy { padding-top: 38px; padding-right: 12px; }
+    footer.foot { padding: 18px 16px; margin-top: 16px; }
+    .foot__in { gap: 8px 14px; }
   }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#doc-content">跳到正文</a>
 <header class="top">
   <div class="top__bar">
     <a class="logo" href="/"><img class="logo__mark" src="{{ url_for('static', filename='img/logo-mark.png') }}" alt=""><span class="logo__name">绫音FRP</span></a>
     <span class="top__sp"></span>
-    <a class="btn btn--ghost" href="{{ url_for('static', filename='client/CloudFRP-Launcher.exe') }}" download>下载客户端</a>
+    <a class="btn btn--ghost btn--download" href="{{ url_for('static', filename='client/CloudFRP-Launcher.exe') }}" download aria-label="下载 Windows 客户端">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      <span class="btn-label">下载客户端</span>
+    </a>
     {% if username %}
     <a class="btn btn--primary" href="/dashboard">返回控制台</a>
     {% else %}
@@ -203,7 +238,7 @@
     <li><a href="#doc-13"><span class="toc__num">13</span>IPv6 支持</a></li>
 </ul>
   </nav>
-  <article class="doc">
+  <article class="doc" id="doc-content" tabindex="-1">
     <h1 class="page-title">使用文档</h1>
     <p class="page-sub">从安装 frpc 到排错，一份按真实配置写的完整指南。</p>
 <h2 id="doc-1">一、FRP 是怎么工作的</h2>
@@ -388,12 +423,12 @@ journalctl -u frpc -f      # 查看日志</code></pre>
 </ul>
 
 <h3>三种模式</h3>
-<table>
+<div class="table-scroll"><table>
   <tr><th>模式</th><th>行为</th><th>适用场景</th></tr>
   <tr><td>自动（默认）</td><td>IPv6 优先：有 IPv6 就绑 <code>::</code>（双栈）；启动失败或没有 IPv6 时自动回退 <code>0.0.0.0</code></td><td>大多数情况，推荐</td></tr>
   <tr><td>仅 IPv6</td><td>frps 的 <code>bindAddr</code> 固定为 <code>"::"</code>，不回退</td><td>确认机器是纯 IPv6 / 双栈</td></tr>
   <tr><td>仅 IPv4</td><td><code>bindAddr = "0.0.0.0"</code></td><td>机房不支持 IPv6 或排查问题</td></tr>
-</table>
+</table></div>
 
 <h3>支持的范围</h3>
 <ul>
@@ -434,6 +469,72 @@ journalctl -u frpc -f      # 查看日志</code></pre>
     <a href="/api-docs">API 文档</a>
   </div>
 </footer>
+<script>
+(function () {
+  'use strict';
+  // 代码块复制：纯前端增强，不改变文档内容。
+  var pres = document.querySelectorAll('article.doc pre');
+  for (var i = 0; i < pres.length; i++) {
+    (function (pre) {
+      if (!pre.textContent.trim()) return;
+      pre.classList.add('has-copy');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'code-copy';
+      btn.textContent = '复制';
+      btn.setAttribute('aria-label', '复制这段代码');
+      btn.addEventListener('click', function () {
+        var text = pre.querySelector('code') ? pre.querySelector('code').textContent : pre.textContent;
+        var done = function () {
+          btn.textContent = '已复制';
+          window.setTimeout(function () { btn.textContent = '复制'; }, 1600);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () { fallback(text); });
+        } else {
+          fallback(text);
+        }
+        function fallback(value) {
+          var ta = document.createElement('textarea');
+          ta.value = value;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      });
+      pre.appendChild(btn);
+    })(pres[i]);
+  }
+
+  // 目录随阅读位置标出当前章节。
+  var links = Array.prototype.slice.call(document.querySelectorAll('.toc a[href^="#"]'));
+  var byId = {};
+  links.forEach(function (a) { byId[a.getAttribute('href').slice(1)] = a; });
+  var heads = Array.prototype.slice.call(document.querySelectorAll('article.doc h2[id]'));
+  var lastActive = null;
+  function activate(id) {
+    if (lastActive === id) return;
+    links.forEach(function (a) { a.removeAttribute('aria-current'); });
+    if (byId[id]) byId[id].setAttribute('aria-current', 'true');
+    lastActive = id;
+  }
+  if ('IntersectionObserver' in window && heads.length) {
+    var visible = new Map();
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { visible.set(e.target.id, e.isIntersecting); });
+      for (var h = 0; h < heads.length; h++) {
+        if (visible.get(heads[h].id)) { activate(heads[h].id); return; }
+      }
+    }, { rootMargin: '-84px 0px -58% 0px', threshold: 0 });
+    heads.forEach(function (h) { io.observe(h); });
+  }
+  if (heads.length) activate(heads[0].id);
+})();
+</script>
 <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </body>
 </html>

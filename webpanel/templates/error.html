@@ -24,7 +24,7 @@
   :root {
     color-scheme: light;
     --p-bg: #faf9f7; --p-surface: #f1efea; --p-card: #ffffff;
-    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #8a908d;
+    --p-ink: #1b1c1b; --p-muted: #5f6563; --p-faint: #6c726e;
     --p-accent: #145c5c; --p-action: #145c5c; --p-action-hover: #0e4747; --p-action-ink: #ffffff;
     --line: rgba(27, 28, 27, .14);
     --line-soft: rgba(27, 28, 27, .08);
@@ -53,28 +53,54 @@
     *, *::before, *::after { transition: none !important; }
   }
 
-  /* ===== 主题切换按钮（右上角固定） ===== */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--p-bg); color: var(--p-ink);
+    font-family: var(--font-text); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 92px 24px 48px; position: relative;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(color-mix(in oklab, var(--p-ink) 9%, transparent) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(to bottom, #000, transparent 70%);
+    -webkit-mask-image: linear-gradient(to bottom, #000, transparent 70%);
+  }
+  .err-top {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 24px;
+  }
+  .err-logo { display: inline-flex; align-items: center; gap: 9px; color: var(--p-ink); text-decoration: none; font: 600 15px/1 var(--font-display); }
+  .err-logo img { width: 24px; height: 24px; border-radius: 5px; }
+  .err-logo:focus-visible, .theme-toggle:focus-visible, .btn:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; border-radius: 3px; }
   .theme-toggle {
-    position: fixed; top: 16px; right: 16px; z-index: 50;
     width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 6px;
     background: var(--p-card); color: var(--p-muted); cursor: pointer;
     display: grid; place-items: center;
     transition: background-color .12s ease, border-color .12s ease, color .12s ease;
   }
   .theme-toggle:hover { border-color: var(--p-muted); color: var(--p-ink); }
-  .theme-toggle:focus-visible { outline: 2px solid var(--p-action); outline-offset: 2px; }
   .theme-toggle svg { width: 17px; height: 17px; }
   .theme-toggle .tt-moon { display: none; }
   [data-theme="dark"] .theme-toggle .tt-sun { display: none; }
   [data-theme="dark"] .theme-toggle .tt-moon { display: block; }
-  *, *::before, *::after { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
-  body {
-    background: var(--p-bg); color: var(--p-ink);
-    font-family: var(--font-text); font-size: 15px; line-height: 1.6; -webkit-font-smoothing: antialiased;
-    min-height: 100vh; display: grid; place-items: center; padding: 24px;
-  }
   .err { width: min(560px, 100%); }
+  .err__route {
+    display: flex; align-items: center; gap: 0; width: min(360px, 100%);
+    margin-bottom: 30px; font: 500 10.5px/1 var(--font-mono); color: var(--p-muted);
+    letter-spacing: .03em;
+  }
+  .err__route i { width: 7px; height: 7px; border: 1.5px solid var(--p-action); border-radius: 50%; flex: none; }
+  .err__route i.is-live { background: var(--p-action); }
+  .err__route span { padding: 0 8px; white-space: nowrap; }
+  .err__route b { height: 1px; background: var(--line); flex: 1; position: relative; }
+  .err__route b::after { content: ""; position: absolute; right: -1px; top: -3px; width: 5px; height: 5px; border-top: 1px solid var(--p-muted); border-right: 1px solid var(--p-muted); transform: rotate(45deg); }
+  .err__route b.is-cut { flex: .34; background: repeating-linear-gradient(90deg, var(--line) 0 4px, transparent 4px 8px); }
+  .err__route b.is-cut::after { display: none; }
+  .err__route .cut-mark { color: var(--err, #9b2c2c); border: 1px solid var(--line); border-radius: 3px; margin-left: 2px; padding: 3px 6px; font-weight: 600; }
   .err__code {
     font: 500 12px/1 var(--font-mono); color: var(--p-muted); letter-spacing: .06em; text-transform: uppercase;
     display: flex; align-items: center; gap: 8px; margin-bottom: 20px;
@@ -102,11 +128,20 @@
 </style>
 </head>
 <body>
-  <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
-    <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
-    <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
-  </button>
+  <header class="err-top">
+    <a class="err-logo" href="/">
+      <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="">
+      <span>绫音FRP</span>
+    </a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
+      <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
+      <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
+    </button>
+  </header>
   <main class="err">
+    <div class="err__route" aria-hidden="true">
+      <i class="is-live"></i><span>你</span><b></b><i class="is-live"></i><span>节点</span><b class="is-cut"></b><span class="cut-mark">×</span><span>目标</span>
+    </div>
     <div class="err__code">绫音FRP · 请求失败</div>
     <h1>出错了</h1>
     <p class="msg">{{ error }}</p>
@@ -114,7 +149,7 @@
       <a class="btn btn--primary" href="/">返回首页</a>
       <a class="btn btn--ghost" href="/login">去登录</a>
     </div>
-    <div class="err__brand"><img class="err__logo" src="{{ url_for('static', filename='img/logo-mark.png') }}" alt=""> 绫音FRP</div>
+    <div class="err__brand">线路图 · 这次请求没有送达</div>
   </main>
 <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 </body>

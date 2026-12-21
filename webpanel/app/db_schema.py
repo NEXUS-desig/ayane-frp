@@ -175,14 +175,14 @@ class SchemaMixin:
             cursor.execute('CREATE INDEX IF NOT EXISTS idx_traffic_flags_tunnel ON traffic_flags (tunnel_id, created_at)')
 
             # 插入默认管理员（无弱口令：未配置 ADMIN_DEFAULT_PASSWORD 时随机生成并只打印一次）
-            import hashlib
             import secrets
+            import bcrypt
             admin_password = str(getattr(config, "ADMIN_DEFAULT_PASSWORD", "") or "").strip()
             generated_password = False
             if not admin_password:
                 admin_password = secrets.token_urlsafe(12)
                 generated_password = True
-            admin_hash = hashlib.md5(admin_password.encode()).hexdigest()
+            admin_hash = bcrypt.hashpw(admin_password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
             admin_token = secrets.token_hex(24)
             cursor.execute('''
                 INSERT OR IGNORE INTO users (id, username, password, email, token, points)
@@ -375,14 +375,14 @@ class SchemaMixin:
             ''')
 
             # 插入默认管理员（无弱口令：未配置 ADMIN_DEFAULT_PASSWORD 时随机生成并只打印一次）
-            import hashlib
             import secrets
+            import bcrypt
             admin_password = str(getattr(config, "ADMIN_DEFAULT_PASSWORD", "") or "").strip()
             generated_password = False
             if not admin_password:
                 admin_password = secrets.token_urlsafe(12)
                 generated_password = True
-            admin_hash = hashlib.md5(admin_password.encode()).hexdigest()
+            admin_hash = bcrypt.hashpw(admin_password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
             admin_token = secrets.token_hex(24)
             cursor.execute('''
                 INSERT IGNORE INTO users (id, username, password, email, token, points)

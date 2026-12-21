@@ -10,7 +10,7 @@ from ..script_templates import render as render_script
 from ..services.tunnel_service import (
     tunnel_service, TunnelUnavailableError, TunnelConfigError,
 )
-from .helpers import fail, login_required, row_to_dict
+from .helpers import fail, login_required, row_to_dict, json_body
 
 bp = Blueprint("api_tunnel", __name__)
 
@@ -40,14 +40,24 @@ def _deploy_payload(tunnel_id):
 
 
 def _resolve_owner(tunnel_id):
-    """会话优先；没有会话时用签名 key。返回 (user_id, user_row)。"""
-    if session.get("user_id"):
-        user = user_service.get_by_id(session["user_id"])
-        return (user["id"], user) if user else (None, None)
+    """会话优先；没有会话时用签名 key。返回 (user_id, user_row)。
+
+    被封禁 / 已删除 / 已改密的账号（无论会话还是签名 key）都拒绝下发配置。
+    """
+    if session.get("username"):
+        status, info = user_service.check_session(
+            session.get("username"), session.get("user_id"), session.get("pw"))
+        if status != "ok":
+            session.clear()
+            return None, None
+        user, _fp = info
+        return user["id"], user
     payload = _deploy_payload(tunnel_id)
     if payload:
         user = user_service.get_by_id(payload.get("u"))
-        return (user["id"], user) if user else (None, None)
+        if not user or user_service.banned_until(user.get("username")):
+            return None, None
+        return user["id"], user
     return None, None
 
 
@@ -65,7 +75,7 @@ def create_tunnel():
         user = user_service.get_by_id(session["user_id"]) or {}
         if user.get("role") != "admin" and user.get("verify_status") != "approved":
             return fail("请先完成实名认证后再创建隧道", 403)
-    data = request.json or {}
+    data = json_body()
     success, result = tunnel_service.create_tunnel(session["user_id"], data)
     if success:
         return jsonify({"success": True, "tunnel_id": result})
@@ -84,7 +94,7 @@ def delete_tunnel(tunnel_id):
 @bp.route("/api/tunnels/<tunnel_id>", methods=["PUT"])
 @login_required
 def update_tunnel(tunnel_id):
-    data = request.json or {}
+    data = json_body()
     success, message = tunnel_service.update_tunnel(session["user_id"], tunnel_id, data)
     if success:
         return jsonify({"success": True, "message": message})
@@ -147,9 +157,11 @@ def install_script(tunnel_id):
     if error:
         return error
     script = render_script("frpc_install.sh", {"TOML": config.get("toml", "")})
+    safe_tid = "".join(ch for ch in str(tunnel_id) if ch.isalnum() or ch in "._-")[:64] or "tunnel"
     return Response(script, mimetype="text/x-shellscript",
-                    headers={"Content-Disposition": f'attachment; filename="cloudfrp-{tunnel_id}.sh"',
-                             "Cache-Control": "no-store"})
+                    headers={"Content-Disposition": f'attachment; filename="cloudfrp-{safe_tid}.sh"',
+                             "Cache-Control": "no-store",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @bp.route("/api/tunnels/<tunnel_id>/install.ps1")
@@ -161,9 +173,11 @@ def install_ps1(tunnel_id):
     if error:
         return error
     script = render_script("frpc_install.ps1", {"TOML": config.get("toml", "")})
+    safe_tid = "".join(ch for ch in str(tunnel_id) if ch.isalnum() or ch in "._-")[:64] or "tunnel"
     return Response(script, mimetype="text/plain",
-                    headers={"Content-Disposition": f'attachment; filename="cloudfrp-{tunnel_id}.ps1"',
-                             "Cache-Control": "no-store"})
+                    headers={"Content-Disposition": f'attachment; filename="cloudfrp-{safe_tid}.ps1"',
+                             "Cache-Control": "no-store",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @bp.route("/api/tunnels/<tunnel_id>/deploy")
@@ -177,10 +191,11 @@ def deploy_commands(tunnel_id):
     ok, message = tunnel_service.runtime_node_status(tunnel)
     if not ok:
         return fail(message, 403, code="NODE_NOT_APPROVED")
-    base = request.host_url.rstrip("/")
+    base = (getattr(config, "PUBLIC_PANEL_URL", "") or request.host_url).rstrip("/")
+    safe_tid = urllib.parse.quote(str(tunnel_id), safe="")
     key = urllib.parse.quote(_deploy_key(tunnel_id, session["user_id"]), safe="")
-    linux = f'curl -fsSL "{base}/api/tunnels/{tunnel_id}/install.sh?key={key}" | sudo bash'
+    linux = f'curl -fsSL "{base}/api/tunnels/{safe_tid}/install.sh?key={key}" | sudo bash'
     windows = ("powershell -NoProfile -ExecutionPolicy Bypass -Command "
-               f"\"irm '{base}/api/tunnels/{tunnel_id}/install.ps1?key={key}' | iex\"")
+               f"\"irm '{base}/api/tunnels/{safe_tid}/install.ps1?key={key}' | iex\"")
     return jsonify({"linux": linux, "windows": windows, "expires_days": DEPLOY_MAX_AGE // 86400})
 

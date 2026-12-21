@@ -14,9 +14,11 @@ logo 以 CID 内嵌（不依赖公网地址）。邮件只发送 HTML 版本，�
 或 send_system_mail()，保持风格一致。
 """
 import hashlib
+import hmac
 import os
 import secrets
 import smtplib
+import ssl
 from datetime import datetime, timedelta, timezone
 from email.header import Header
 from email.mime.image import MIMEImage
@@ -196,19 +198,26 @@ def _send_mail(to_addr: str, subject: str, body: str, html: str | None = None,
 
     msg = _build_message(to_addr, subject, body, html=html, inline_images=inline_images)
 
-    if use_ssl:
-        server = smtplib.SMTP_SSL(host, port, timeout=15)
-    else:
-        server = smtplib.SMTP(host, port, timeout=15)
-        server.starttls()
+    # 显式校验证书（smtplib 默认的 SSL 上下文不校验证书，存在中间人窃取授权码风险）
+    tls_ctx = ssl.create_default_context()
+    server = None
     try:
+        if use_ssl:
+            server = smtplib.SMTP_SSL(host, port, timeout=15, context=tls_ctx)
+        else:
+            server = smtplib.SMTP(host, port, timeout=15)
+            server.starttls(context=tls_ctx)
         server.login(user, password)
         server.sendmail(sender, [to_addr], msg.as_string())
     finally:
-        try:
-            server.quit()
-        except Exception:
-            pass
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                try:
+                    server.close()
+                except Exception:
+                    pass
 
 
 def _logo_inline() -> list[tuple[str, str]]:
@@ -259,14 +268,16 @@ def issue_code(user_id: int, purpose: str, to_addr: str, target: str | None = No
             pass
 
     code = f"{secrets.randbelow(1000000):06d}"
-    expires = (datetime.now() + timedelta(minutes=CODE_TTL_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+    # 统一用 UTC 存储/比较（created_at 为 SQLite CURRENT_TIMESTAMP UTC）
+    expires = (datetime.now(timezone.utc) + timedelta(minutes=CODE_TTL_MINUTES)).strftime(
+        "%Y-%m-%d %H:%M:%S")
     if target:
-        db.execute(
+        row_id = db.execute(
             "INSERT INTO email_codes (user_id, purpose, code_hash, attempts, expires_at, used, target) "
             "VALUES (0, ?, ?, 0, ?, 0, ?)",
             (purpose, _hash(code), expires, target))
     else:
-        db.execute(
+        row_id = db.execute(
             "INSERT INTO email_codes (user_id, purpose, code_hash, attempts, expires_at, used) "
             "VALUES (?, ?, ?, 0, ?, 0)",
             (user_id, purpose, _hash(code), expires))
@@ -277,7 +288,13 @@ def issue_code(user_id: int, purpose: str, to_addr: str, target: str | None = No
                    html=_render_code_email(action, code, CODE_TTL_MINUTES),
                    inline_images=_logo_inline())
     except Exception as e:  # noqa: BLE001
-        return False, "邮件发送失败：" + str(e)[:120]
+        # 发送失败时删除刚写入的验证码行，避免 60 秒重发冷却把用户卡住
+        try:
+            db.execute("DELETE FROM email_codes WHERE id = ?", (row_id,))
+        except Exception:
+            pass
+        print("[!] 验证码邮件发送失败: %s" % e)
+        return False, "邮件发送失败，请稍后重试或联系管理员"
     return True, "验证码已发送到 " + to_addr
 
 
@@ -307,15 +324,19 @@ def _consume_row(row, code: str) -> tuple[bool, str]:
         return False, "请先获取邮箱验证码"
     if int(row["used"] or 0):
         return False, "验证码已使用，请重新获取"
+    now_utc = datetime.now(timezone.utc)
     try:
-        if datetime.now() > datetime.fromisoformat(str(row["expires_at"])):
+        exp = datetime.fromisoformat(str(row["expires_at"]))
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if now_utc > exp:
             return False, "验证码已过期，请重新获取"
     except ValueError:
         return False, "验证码已失效，请重新获取"
     if int(row["attempts"] or 0) >= MAX_ATTEMPTS:
         return False, "尝试次数过多，请重新获取验证码"
 
-    if _hash(code.strip()) != row["code_hash"]:
+    if not hmac.compare_digest(_hash(str(code).strip()), str(row["code_hash"] or "")):
         # 原子累加尝试次数，避免并发绕过次数限制
         db.execute_rowcount(
             "UPDATE email_codes SET attempts = attempts + 1 "
@@ -324,7 +345,7 @@ def _consume_row(row, code: str) -> tuple[bool, str]:
         return False, "验证码不正确"
 
     # 原子消费：used/过期/次数条件全部放进 UPDATE，rowcount 判定唯一赢家
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = now_utc.strftime("%Y-%m-%d %H:%M:%S")
     consumed = db.execute_rowcount(
         "UPDATE email_codes SET used = 1 "
         "WHERE id = ? AND used = 0 AND attempts < ? AND expires_at > ?",

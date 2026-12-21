@@ -17,7 +17,8 @@ from ..services.node_guards import (
     _validate_host, _validate_name, _validate_panel, _validate_port,
 )
 from ..script_templates import render as render_script
-from .helpers import fail, login_required, admin_required, xrw_required
+from ..services.node_validators import token_matches
+from .helpers import fail, login_required, admin_required, xrw_required, json_body
 
 bp = Blueprint("api_node", __name__)
 
@@ -112,7 +113,9 @@ def get_nodes_stats():
 @bp.route("/api/nodes/register", methods=["POST"])
 def register_node():
     """Register a donated node (called by the node client, unauthenticated)."""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return fail("请求体必须为 JSON 对象", 400)
 
     if not data.get("name") or not data.get("host"):
         return fail("缺少必填字段 name 或 host", 400)
@@ -132,18 +135,18 @@ def register_node():
     existing = node_service.get_node_by_id(node_id) if data.get("node_id") else None
     is_authenticated_update = bool(
         existing and provided_token
-        and secrets.compare_digest(provided_token, str(existing.get("node_token") or "")))
+        and token_matches(provided_token, existing.get("node_token")))
     if not is_authenticated_update:
         retry_after = _check_registration_rate(_client_ip())
         if retry_after:
             return _rate_limited_response(retry_after)
 
     payload = {
-        "name": (data.get("name") or "").strip()[:100],
+        "name": str(data.get("name") or "").strip()[:100],
         "host": str(host).strip(),
         "port": port,
         "auth_token": data.get("auth_token", ""),
-        "donated_by": (data.get("donated_by") or data.get("name") or "匿名").strip()[:100],
+        "donated_by": str(data.get("donated_by") or data.get("name") or "匿名").strip()[:100],
         "node_token": data.get("node_token", ""),
     }
     for key in ("region", "bandwidth_mbps", "admin_port", "allowed_ports",
@@ -178,8 +181,9 @@ def _firewall_spec(node_id):
     needs_vhost = False
     try:
         rows = db.fetchall(
-            "SELECT remote_port, type, custom_domain FROM tunnels WHERE node_id = ?",
-            (node_id,))
+            "SELECT remote_port, type, custom_domain FROM tunnels "
+            "WHERE node_id = ? OR backup_node_id = ?",
+            (node_id, node_id))
     except Exception:  # noqa: BLE001 - 心跳不能因统计失败中断
         rows = []
     for row in rows:
@@ -220,12 +224,18 @@ def _firewall_spec(node_id):
 @bp.route("/api/nodes/<node_id>/heartbeat", methods=["POST"])
 def node_heartbeat(node_id):
     """Node heartbeat, authenticated by node_token."""
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return fail("请求体必须为 JSON 对象", 400)
     node_token = data.get("node_token", "")
     if not node_token:
         return fail("缺少节点认证令牌 node_token", 401)
 
-    stats = data.get("stats", {}) or {}
+    stats = data.get("stats", {})
+    if stats is None:
+        stats = {}
+    if not isinstance(stats, dict):
+        return fail("统计数据格式错误", 400)
     try:
         heartbeat_data = {
             "cpu_usage": float(stats.get("cpu_usage", 0)),
@@ -237,7 +247,7 @@ def node_heartbeat(node_id):
             "client_count": int(stats.get("client_count", 0)),
             "frps_healthy": bool(stats.get("frps_healthy", False)),
         }
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return fail("统计数据格式错误", 400)
 
     proxies_present = "running_proxies" in data
@@ -283,7 +293,7 @@ def delete_node(node_id):
 @bp.route("/api/nodes/<node_id>/name", methods=["PUT"])
 @login_required
 def update_node_name(node_id):
-    data = request.json or {}
+    data = json_body()
     success, message = node_service.update_name(node_id, data.get("name", ""),
                                                 session["username"])
     if success:
@@ -406,11 +416,16 @@ def _admin_session_error():
     if "username" not in session:
         return fail("未登录", 401)
     from ..services.user_service import user_service as _us
-    until = _us.banned_until(session["username"])
-    if until:
+    status, info = _us.check_session(
+        session.get("username"), session.get("user_id"), session.get("pw"))
+    if status == "banned":
         session.clear()
-        return fail("账号因流量风控被临时限制至 %s" % until, 403, code="BANNED")
-    if not _us.is_admin(session["username"]):
+        return fail("账号因流量风控被临时限制至 %s" % info, 403, code="BANNED")
+    if status != "ok":
+        session.clear()
+        return fail("未登录", 401)
+    user, _fp = info
+    if str(user.get("role") or "") != "admin":
         return fail("权限不足", 403)
     return None
 
@@ -518,7 +533,7 @@ def donate_install_ps1():
 @bp.route("/api/nodes/<node_id>/meta", methods=["PUT"])
 @admin_required
 def update_node_meta(node_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     success, message = node_service.update_meta(node_id, data, session["username"])
     return jsonify({"success": success, "message": message}), (200 if success else 400)
 
@@ -526,7 +541,7 @@ def update_node_meta(node_id):
 @bp.route("/api/nodes/<node_id>/approve", methods=["PUT"])
 @admin_required
 def approve_node(node_id):
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     audit_status = data.get("audit_status")
     if audit_status is None and "status" in data:
         audit_status = data.get("status")

@@ -217,7 +217,7 @@ def _same_origin():
         if origin == "null":
             return False
         try:
-            if urlparse(origin).netloc != request.host:
+            if urlparse(origin).netloc.lower() != request.host.lower():
                 return False
         except ValueError:
             return False
