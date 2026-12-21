@@ -232,12 +232,12 @@
       <tr><td>egui / eframe</td><td>桌面启动器 UI</td><td>MIT / Apache-2.0</td></tr>
       <tr><td>系统界面字体</td><td>界面字体（PingFang SC / Microsoft YaHei 等）</td><td>系统自带</td></tr>
     </table>
-    <p>本项目自身代码以 Apache-2.0 许可证开源，详见项目根目录 LICENSE。</p>
+    <p>本项目自身代码以 Apache-2.0 许可证开源：仓库 <a href="https://github.com/NEXUS-desig/ayane-frp" target="_blank" rel="noopener noreferrer">github.com/NEXUS-desig/ayane-frp</a>，许可证见仓库根目录 <a href="https://github.com/NEXUS-desig/ayane-frp/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a>。</p>
 
   {% elif page == 'api' %}
     <h2>基本说明</h2>
     <ul>
-      <li>Base URL：<code>http://面板地址:3592</code></li>
+      <li>Base URL：<code>https://面板地址:3592</code>（面板端口仅提供 HTTPS，HTTP 请求会返回 400）</li>
       <li>认证：登录后使用会话 Cookie；节点心跳使用 <code>node_token</code></li>
       <li>返回格式：<code>application/json</code></li>
       <li>错误：<code>{"success": false, "message": "..."}</code> 或 <code>{"error": "..."}</code></li>
