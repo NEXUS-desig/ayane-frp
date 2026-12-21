@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS tunnels (
     type VARCHAR(20) DEFAULT 'tcp',
     local_ip VARCHAR(50) DEFAULT '127.0.0.1',
     local_port INT NOT NULL,
-    remote_port INT NOT NULL,
+    remote_port INT,
     use_encryption BOOLEAN DEFAULT FALSE,
     proxy_protocol VARCHAR(8) DEFAULT '',
     custom_domain VARCHAR(255) DEFAULT NULL,

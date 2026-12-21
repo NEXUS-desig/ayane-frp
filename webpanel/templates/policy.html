@@ -20,7 +20,7 @@
   :root{
     color-scheme: light;
     --bg:#faf9f7; --card:#ffffff; --surface:#f1efea;
-    --ink:#1b1c1b; --muted:#5f6563; --faint:#8a908d;
+    --ink:#1b1c1b; --muted:#5f6563; --faint:#6c726e;
     --line: rgba(27,28,27,.14);
     --line-soft: rgba(27,28,27,.08);
     --action:#145c5c; --action-hover:#0e4747; --action-ink:#ffffff;
@@ -39,13 +39,16 @@
   *,*::before,*::after{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{background:var(--bg);color:var(--ink);font:400 15px/1.8 var(--font-text);-webkit-font-smoothing:antialiased;
-       display:flex;flex-direction:column;min-height:100vh;padding-bottom:112px}
+       display:flex;flex-direction:column;min-height:100vh}
   main.wrap{flex:1 0 auto;width:100%}
-  .foot{position:fixed;left:0;right:0;bottom:0;z-index:60;margin-top:0;
-        background:var(--bg);border-top:1px solid var(--line)}
-  @media (max-width:640px){body{padding-bottom:150px}}
+  .foot{flex:none;margin-top:24px;background:var(--bg);border-top:1px solid var(--line)}
   a{color:var(--action);text-decoration:none;transition:color .12s ease}
   a:hover{color:var(--action-hover);text-decoration:underline}
+  :where(a,button):focus-visible{outline:2px solid var(--action);outline-offset:2px;border-radius:2px}
+  .skip-link{position:fixed;left:16px;top:10px;z-index:30;padding:9px 14px;border:1px solid var(--action);border-radius:4px;
+    background:var(--card);color:var(--ink);font-size:13px;font-weight:500;text-decoration:none;transform:translateY(-160%);transition:transform .15s ease}
+  .skip-link:focus{transform:none}
+  @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
   .top{border-bottom:1px solid var(--line-soft);background:var(--bg);position:sticky;top:0;z-index:10}
   .top__bar{max-width:1080px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:10px}
   .logo{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600;text-decoration:none}
@@ -74,13 +77,25 @@
   th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
   th{color:var(--muted);font-weight:500;border-bottom-color:var(--line)}
   .note{border-left:2px solid var(--action);padding:8px 14px;background:var(--surface);border-radius:0 4px 4px 0;color:var(--muted);font-size:13.5px;margin:16px 0}
-  .foot{border-top:1px solid var(--line);padding:18px 24px;color:var(--faint);font-size:12.5px;text-align:center}
+  .foot{padding:18px 24px;color:var(--faint);font-size:12.5px;text-align:center}
   .foot a{color:var(--faint);margin:0 6px}
   .foot a:hover{color:var(--ink)}
-  @media (max-width:640px){h1{font-size:23px}.wrap{padding:28px 18px 48px}.top__bar{padding:10px 16px}}
+  @media (max-width:640px){
+    h1{font-size:23px}
+    .wrap{padding:28px 18px 48px}
+    .top__bar{padding:10px 16px;gap:7px}
+    .top .btn{padding:0 10px;font-size:13px;white-space:nowrap}
+    .logo span{white-space:nowrap}
+    table{table-layout:fixed;font-size:13px}
+    th,td{padding:7px 6px;overflow-wrap:anywhere}
+    code{overflow-wrap:anywhere;word-break:break-word}
+    .foot{padding:16px;line-height:1.9}
+    .foot a{margin:0 4px;display:inline-block}
+  }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#policy-content">跳到正文</a>
 <header class="top">
   <div class="top__bar">
     <a class="logo" href="/"><img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt=""><span>绫音FRP</span></a>
@@ -94,7 +109,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="policy-content" tabindex="-1">
   <h1>{{ title }}</h1>
   <p class="sub">{{ subtitle }}</p>
 

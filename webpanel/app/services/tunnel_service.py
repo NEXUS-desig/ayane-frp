@@ -14,6 +14,35 @@ from .node_guards import _safe_frp_token
 VALID_TUNNEL_TYPES = ("tcp", "udp", "http", "https")
 _HOST_RE = re.compile(r"^(?=.{1,253}$)(?!-)[A-Za-z0-9-]{1,63}(?<!-)"
                       r"(\.[A-Za-z0-9-]{1,63}(?<!-))*$")
+_CONFIG_NAME_BAD_RE = re.compile(r'["\\\[\]\r\n\t]')
+_DOMAIN_SAFE_RE = re.compile(r"^(?:\*\.)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$")
+_TOKEN_SAFE_RE = re.compile(r"^[A-Za-z0-9._\-]{1,128}$")
+
+
+def _config_safe_name(value):
+    """渲染 TOML/INI 用的隧道名：去掉控制字符与引号/反斜杠/方括号，兼容历史脏数据。"""
+    text = "".join(ch for ch in str(value or "") if ord(ch) >= 32 and ord(ch) != 127)
+    text = _CONFIG_NAME_BAD_RE.sub("_", text).strip()[:100]
+    return text or "tunnel"
+
+
+def _config_safe_domain(value):
+    text = str(value or "").strip().lower().rstrip(".")
+    if len(text) <= 253 and ".." not in text and _DOMAIN_SAFE_RE.match(text):
+        return text
+    return ""
+
+
+def _config_safe_server(value):
+    text = str(value or "").strip()
+    if text and _valid_host(text) and all(33 <= ord(ch) < 127 for ch in text):
+        return text
+    return "127.0.0.1"
+
+
+def _config_safe_token(value):
+    text = "".join(ch for ch in str(value or "").strip() if ch.isalnum() or ch in "._-")
+    return text[:128]
 
 
 class TunnelUnavailableError(RuntimeError):
@@ -66,8 +95,8 @@ class TunnelService:
     
     @staticmethod
     def generate_tunnel_id():
-        """生成隧道ID"""
-        return str(int(datetime.now().timestamp() * 1000))
+        """生成隧道ID（毫秒时间戳 + 3 位随机后缀，降低并发碰撞概率）"""
+        return "%d%03d" % (int(datetime.now().timestamp() * 1000), random.randint(0, 999))
     
     @staticmethod
     def stop_all(user_id):
@@ -223,6 +252,8 @@ class TunnelService:
         name = str(pick('name', '') or '').strip()
         if len(name) > 100 or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
             return None, '隧道名称格式无效'
+        if any(ch in '"\\[]' for ch in name):
+            return None, '隧道名称不能包含引号、反斜杠或方括号'
         if not name:
             name = (tunnel or {}).get('name') or '未命名隧道'
 
@@ -238,6 +269,8 @@ class TunnelService:
 
         node_id = pick('node_id') or (tunnel or {}).get('node_id') or 'auto'
         node_id = str(node_id).strip() or 'auto'
+        if len(node_id) > 64:
+            return None, '节点 ID 无效'
 
         backup_raw = pick('backup_node_id')
         backup_node_id = str(backup_raw or '').strip() or None
@@ -322,6 +355,10 @@ class TunnelService:
         ok, msg = cls._check_node_ports(fields['node_id'], fields.get('remote_port'))
         if not ok:
             return False, msg
+        if fields.get('backup_node_id'):
+            ok, msg = cls._check_node_ports(fields['backup_node_id'], fields.get('remote_port'))
+            if not ok:
+                return False, msg
 
         # 会员/定制额度校验
         try:
@@ -341,37 +378,55 @@ class TunnelService:
         except Exception:
             pass
 
-        tunnel_id = cls.generate_tunnel_id()
-        if 'name' not in (data or {}) or not str(data.get('name') or '').strip():
-            fields['name'] = f'隧道-{tunnel_id[:8]}'
-
-        # 检查端口是否被占用
         remote_port = fields['remote_port']
         if remote_port is not None and cls.is_port_used(remote_port):
             return False, '该远程端口已被使用'
 
-        try:
-            db.execute('''
-                INSERT INTO tunnels
-                (user_id, tunnel_id, name, node_id, type, local_ip, local_port, remote_port, use_encryption, custom_domain, backup_node_id, proxy_protocol, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped')
-            ''', (
-                user_id,
-                tunnel_id,
-                fields['name'],
-                fields['node_id'],
-                fields['type'],
-                fields['local_ip'],
-                fields['local_port'],
-                remote_port,
-                fields['use_encryption'],
-                fields['custom_domain'],
-                fields['backup_node_id'],
-                fields['proxy_protocol'],
-            ))
-            return True, tunnel_id
-        except Exception as e:
-            return False, str(e)
+        adapt = db._adapt_sql
+        last_error = None
+        for _ in range(5):
+            tunnel_id = cls.generate_tunnel_id()
+            name = fields['name']
+            if 'name' not in (data or {}) or not str(data.get('name') or '').strip():
+                name = f'隧道-{tunnel_id[:8]}'
+            try:
+                with db.transaction(immediate=True) as conn:
+                    cur = conn.cursor()
+                    # 在写事务内复查端口占用，避免并发创建抢占同一端口
+                    if remote_port is not None:
+                        cur.execute(adapt("SELECT 1 AS x FROM tunnels WHERE remote_port = ? LIMIT 1"),
+                                    (remote_port,))
+                        if cur.fetchone() is not None:
+                            return False, '该远程端口已被使用'
+                    cur.execute(adapt('''
+                        INSERT INTO tunnels
+                        (user_id, tunnel_id, name, node_id, type, local_ip, local_port, remote_port, use_encryption, custom_domain, backup_node_id, proxy_protocol, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stopped')
+                    '''), (
+                        user_id,
+                        tunnel_id,
+                        name,
+                        fields['node_id'],
+                        fields['type'],
+                        fields['local_ip'],
+                        fields['local_port'],
+                        remote_port,
+                        fields['use_encryption'],
+                        fields['custom_domain'],
+                        fields['backup_node_id'],
+                        fields['proxy_protocol'],
+                    ))
+                return True, tunnel_id
+            except Exception as e:
+                last_error = e
+                msg = str(e).lower()
+                if "unique" in msg or "duplicate" in msg:
+                    # tunnel_id 碰撞：换一个 ID 重试
+                    continue
+                print("[!] 创建隧道写入失败: %s" % e)
+                return False, '创建隧道失败，请稍后重试'
+        print("[!] 创建隧道多次 ID 碰撞: %s" % last_error)
+        return False, '创建隧道失败，请稍后重试'
     
     @classmethod
     def delete_tunnel(cls, user_id, tunnel_id):
@@ -409,6 +464,10 @@ class TunnelService:
         ok, msg = cls._check_node_ports(fields['node_id'], fields.get('remote_port'))
         if not ok:
             return False, msg
+        if fields.get('backup_node_id'):
+            ok, msg = cls._check_node_ports(fields['backup_node_id'], fields.get('remote_port'))
+            if not ok:
+                return False, msg
 
         # 未传 remote_port 时保持原端口；显式修改则检查占用
         new_port = fields['remote_port']
@@ -443,8 +502,10 @@ class TunnelService:
             user_id
         ))
         try:
-            from . import failover_service
-            failover_service.forget_tunnel(tunnel_id)
+            relevant = ('node_id', 'type', 'custom_domain', 'backup_node_id', 'remote_port')
+            if any(fields.get(k) != tunnel.get(k) for k in relevant):
+                from . import failover_service
+                failover_service.forget_tunnel(tunnel_id)
         except Exception:
             pass
         return True, '隧道已更新'
@@ -507,16 +568,23 @@ class TunnelService:
 
         # HTTP/HTTPS 自定义域名 + 备用节点：serverAddr 使用自定义域名，
         # 由 Cloudflare DNS 自动回源在主备节点间切换，frpc 控制连接随 DNS 一起迁移。
-        domain = (tunnel.get('custom_domain') or '').strip()
+        raw_type = str(tunnel.get('type') or 'tcp').strip().lower()
+        ttype = raw_type if raw_type in VALID_TUNNEL_TYPES else 'tcp'
+        domain = _config_safe_domain(tunnel.get('custom_domain'))
         backup_node_id = str(tunnel.get('backup_node_id') or '').strip()
         failover_enabled = bool(
-            backup_node_id and domain and tunnel.get('type') in ('http', 'https'))
+            backup_node_id and domain and ttype in ('http', 'https'))
         # 如果没有指定节点，使用默认配置
         if failover_enabled:
             server_addr = domain
         else:
-            server_addr = tunnel.get('node_host') or '127.0.0.1'
-        server_port = tunnel.get('node_port') or 7000
+            server_addr = _config_safe_server(tunnel.get('node_host'))
+        try:
+            server_port = int(tunnel.get('node_port') or 7000)
+        except (TypeError, ValueError):
+            server_port = 7000
+        if not 1 <= server_port <= 65535:
+            server_port = 7000
         # 渲染时再次清洗：兼容历史数据，避免把换行/引号写进 TOML/INI；
         # 节点未配置合法 Token 时回退到共享 Token（必须通过校验，绝不回退为空）。
         auth_token = _safe_frp_token(tunnel.get('auth_token'))
@@ -529,39 +597,47 @@ class TunnelService:
             if not auth_token:
                 raise TunnelConfigError(
                     "DEFAULT_AUTH_TOKEN 配置包含不安全字符（仅允许字母、数字、点、下划线、连字符，1-128 位），请检查面板 .env")
-        
-        # 用户有效限速（管理员覆盖优先，否则会员等级）
+
+        name = _config_safe_name(tunnel.get('name'))
+        safe_user = _config_safe_token(user_token)
+        local_ip = _config_safe_server(tunnel.get('local_ip'))
+        try:
+            local_port = int(tunnel.get('local_port') or 0)
+        except (TypeError, ValueError):
+            local_port = 0
+        if not 1 <= local_port <= 65535:
+            local_port = 1
+        try:
+            _rp_int = int(tunnel.get('remote_port') or 0)
+        except (TypeError, ValueError):
+            _rp_int = 0
+        _rp = _rp_int if 1 <= _rp_int <= 65535 else None
+
+        # 用户有效限速（管理员覆盖优先，否则有效会员等级；过期会员不再享受）
         speed = 0
         try:
-            u = db.fetchone("SELECT bandwidth_limit, membership_level FROM users WHERE id = ?", (user_id,))
+            from .user_service import user_service
+            u = db.fetchone(
+                "SELECT bandwidth_limit, membership_level, membership_expiry "
+                "FROM users WHERE id = ?", (user_id,))
             if u:
-                try:
-                    speed = int(u.get("bandwidth_limit") or 0)
-                except (TypeError, ValueError):
-                    speed = 0
-                if speed <= 0:
-                    level = u.get("membership_level")
-                    lrow = None
-                    if level not in (None, ""):
-                        if str(level).isdigit():
-                            lrow = db.fetchone("SELECT speed_limit FROM membership_levels WHERE id = ?", (int(level),))
-                        else:
-                            lrow = db.fetchone("SELECT speed_limit FROM membership_levels WHERE level_name = ?", (level,))
-                    speed = int(lrow.get("speed_limit") or 0) if lrow else 0
+                speed = int(user_service.effective_speed(u) or 0)
         except Exception:
             speed = 0
+        speed = max(0, min(speed, 100000))
         bw_toml = f'transport.bandwidthLimit = "{speed}MB"' + chr(10) if speed > 0 else ""
         bw_ini = f"bandwidth_limit = {speed}MB" + chr(10) if speed > 0 else ""
 
         domain_toml = ''
         domain_ini = ''
-        if domain and tunnel['type'] in ('http', 'https'):
+        if domain and ttype in ('http', 'https'):
             domain_toml = 'customDomains = ["' + domain + '"]' + chr(10)
             domain_ini = 'custom_domains = ' + domain + chr(10)
 
-        _rp = tunnel.get('remote_port')
         remote_toml = f"remotePort = {_rp}" + chr(10) if _rp else ""
         remote_ini = f"remote_port = {_rp}" + chr(10) if _rp else ""
+
+        use_encryption = 1 if str(tunnel.get('use_encryption', 0)).strip().lower() in ('1', 'true') else 0
 
         proxy_protocol = str(tunnel.get('proxy_protocol') or '').strip().lower()
         if proxy_protocol not in ('v1', 'v2'):
@@ -572,33 +648,33 @@ class TunnelService:
                      if proxy_protocol else "")
 
         # TOML 格式
-        toml = f"""# FRP 客户端配置 - {tunnel['name']}
+        toml = f"""# FRP 客户端配置 - {name}
 serverAddr = "{server_addr}"
 serverPort = {server_port}
 auth.token = "{auth_token}"
-user = "{user_token}"
+user = "{safe_user}"
 
 [[proxies]]
-name = "{tunnel['name']}"
-type = "{tunnel['type']}"
-localIP = "{tunnel['local_ip']}"
-localPort = {tunnel['local_port']}
-{remote_toml}transport.useEncryption = {str(tunnel.get('use_encryption', 0) == 1).lower()}
+name = "{name}"
+type = "{ttype}"
+localIP = "{local_ip}"
+localPort = {local_port}
+{remote_toml}transport.useEncryption = {str(bool(use_encryption)).lower()}
 {proxy_toml}{bw_toml}{domain_toml}"""
 
         # INI 格式
-        ini = f"""# FRP 客户端配置 - {tunnel['name']}
+        ini = f"""# FRP 客户端配置 - {name}
 [common]
 server_addr = {server_addr}
 server_port = {server_port}
 token = {auth_token}
-user = {user_token}
+user = {safe_user}
 
-[{tunnel['name']}]
-type = {tunnel['type']}
-local_ip = {tunnel['local_ip']}
-local_port = {tunnel['local_port']}
-{remote_ini}use_encryption = {tunnel.get('use_encryption', 0)}
+[{name}]
+type = {ttype}
+local_ip = {local_ip}
+local_port = {local_port}
+{remote_ini}use_encryption = {use_encryption}
 {proxy_ini}{bw_ini}{domain_ini}"""
 
         return {'toml': toml, 'ini': ini}

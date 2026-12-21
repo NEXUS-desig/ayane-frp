@@ -5,6 +5,7 @@
 - 成功写入 round(ms, 1)，失败写入 -1.0，并更新 latency_checked_at（UTC ISO Z）；
 - 所有异常均被捕获，绝不拖垮面板或后台线程。
 """
+import math
 import socket
 import threading
 import time
@@ -32,9 +33,9 @@ def _timeout():
         value = float(getattr(config, "LATENCY_TIMEOUT", 3.0))
     except (TypeError, ValueError):
         value = 3.0
-    if value != value or value <= 0:  # NaN / 非正数
+    if not math.isfinite(value) or value <= 0:
         value = 3.0
-    return max(0.1, value)
+    return max(0.1, min(value, 30.0))
 
 
 def _now_iso():
@@ -60,7 +61,10 @@ def _measure(host, port, timeout):
 
 def _targets():
     try:
-        rows = db.fetchall("SELECT node_id, host, port FROM nodes")
+        # 仅探测已通过审核的节点：未审核注册是免登录接口，若探测待审核节点，
+        # 任意人可注册 host=内网地址 的节点借面板发起 TCP 探测（SSRF）。
+        rows = db.fetchall(
+            "SELECT node_id, host, port FROM nodes WHERE COALESCE(approved, 0) = 1")
     except Exception as exc:  # noqa: BLE001
         print("[!] 读取节点列表失败（延迟探测）: %s" % exc)
         return []

@@ -10,7 +10,7 @@ from flask import Blueprint, jsonify, request
 from PIL import Image, ImageOps
 
 from ..services import ad_service
-from .helpers import admin_required, fail
+from .helpers import admin_required, fail, json_body
 
 bp = Blueprint("api_ads", __name__)
 
@@ -77,7 +77,7 @@ def admin_list_ads():
 @bp.route("/api/admin/ads", methods=["POST"])
 @admin_required
 def admin_create_ad():
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     image = _clean_image(data.get("image_url"))
     if not image:
         return fail("请上传广告图片或填写图片地址", 400)
@@ -95,7 +95,7 @@ def admin_create_ad():
 def admin_update_ad(ad_id):
     if not ad_service.get(ad_id):
         return fail("广告不存在", 404)
-    data = request.get_json(silent=True) or {}
+    data = json_body()
     fields = {}
     if "title" in data:
         fields["title"] = _clean_title(data.get("title"))

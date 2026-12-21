@@ -2,6 +2,7 @@
 用户服务 - 处理用户相关的业务逻辑
 """
 import hashlib
+import hmac
 import re
 import secrets
 
@@ -10,6 +11,12 @@ from datetime import datetime, timedelta
 from app.database import db
 
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_一-龥.-]{2,50}$")
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _valid_email(value):
+    text = str(value or "").strip().lower()
+    return text if len(text) <= 254 and _EMAIL_RE.match(text) else None
 
 
 class UserService:
@@ -31,13 +38,64 @@ class UserService:
                 return bcrypt.checkpw(password.encode("utf-8"), ph.encode("ascii"))
             except ValueError:
                 return False
-        return hashlib.md5(password.encode()).hexdigest() == ph
-    
+        return hmac.compare_digest(hashlib.md5(password.encode()).hexdigest(), ph)
+
+    @staticmethod
+    def password_fingerprint(password_hash):
+        """会话指纹：密码哈希变化（改密/重置）后旧会话自动失效。"""
+        return hashlib.sha256(("cloudfrp-pw:" + str(password_hash or "")).encode()).hexdigest()[:32]
+
+    @classmethod
+    def check_session(cls, username, user_id=None, pw_fp=None):
+        """校验会话对应的账号仍有效。
+
+        返回 (status, payload):
+          ("ok", (user, fingerprint)) / ("missing", None) /
+          ("banned", until) / ("stale", None)
+        """
+        user = cls.get_by_username(username) if username else None
+        if not user:
+            return "missing", None
+        if user_id is not None and str(user.get("id")) != str(user_id):
+            return "missing", None
+        until = cls._parse_ts(user.get("banned_until"))
+        if until and until > datetime.utcnow():
+            return "banned", until.strftime("%Y-%m-%d %H:%M UTC")
+        fp = cls.password_fingerprint(user.get("password"))
+        if pw_fp and not hmac.compare_digest(str(pw_fp), fp):
+            return "stale", None
+        return "ok", (user, fp)
+
+    @classmethod
+    def resolve_login_username(cls, username_or_email):
+        """把登录输入（用户名或邮箱）归一为账号的真实用户名；不存在时返回小写原值。
+
+        登录锁定按归一后的用户名计数，避免用「用户名 / 邮箱」交替尝试绕过失败上限。
+        """
+        raw = str(username_or_email or "").strip()
+        if not raw:
+            return ""
+        row = cls.get_by_username(raw)
+        if not row:
+            row = cls.get_by_email(raw.lower())
+        return str(row.get("username") if row else raw).lower()
+
     @staticmethod
     def generate_token():
         """生成随机 Token"""
         return secrets.token_hex(16)
     
+    @staticmethod
+    def membership_active(user):
+        """会员是否在有效期内：membership_expiry 为空表示免费/永久档，始终有效。"""
+        exp = (user or {}).get("membership_expiry")
+        if not exp:
+            return True
+        parsed = UserService._parse_ts(exp)
+        if parsed is None:
+            return True
+        return parsed > datetime.now()
+
     @classmethod
     def effective_speed(cls, user):
         """用户有效限速（MB/s）：管理员覆盖优先，否则取会员等级 speed_limit。"""
@@ -49,23 +107,15 @@ class UserService:
             override = 0
         if override > 0:
             return override
-        level = user.get("membership_level")
-        row = None
-        try:
-            if level is None or str(level) == "":
-                row = None
-            elif str(level).isdigit():
-                row = db.fetchone("SELECT speed_limit FROM membership_levels WHERE id = ?", (int(level),))
-            else:
-                row = db.fetchone("SELECT speed_limit FROM membership_levels WHERE level_name = ?", (level,))
-        except Exception:
-            row = None
+        row = cls._level_row(user)
         return int(row.get("speed_limit") or 0) if row else 0
 
     @classmethod
     def _level_row(cls, user):
         level = (user or {}).get("membership_level")
         if level in (None, ""):
+            return None
+        if not cls.membership_active(user):
             return None
         try:
             if str(level).isdigit():
@@ -147,6 +197,10 @@ class UserService:
             return False, '密码长度至少6位'
         if not isinstance(email, str):
             email = (email or '')
+        if email:
+            email = _valid_email(email)
+            if not email:
+                return False, '邮箱格式无效'
 
         # 检查用户名
         if cls.get_by_username(username):
@@ -171,17 +225,25 @@ class UserService:
             ''', (username, password_hash, email, token))
             return True, '注册成功'
         except Exception as e:
-            return False, f'注册失败: {str(e)}'
-    
+            if "UNIQUE" in str(e).upper() or "Duplicate" in str(e):
+                if cls.get_by_username(username):
+                    return False, '用户名已存在'
+                return False, '邮箱已被注册'
+            print("[!] 用户注册写入失败: %s" % e)
+            return False, '注册失败，请稍后重试'
+
     @classmethod
     def login(cls, username_or_email, password):
         """用户登录"""
+        raw = str(username_or_email or "").strip()
+        if not raw or not isinstance(password, str):
+            return False, None
         # 先尝试用户名
-        user = cls.get_by_username(username_or_email)
-        
-        # 再尝试邮箱
+        user = cls.get_by_username(raw)
+
+        # 再尝试邮箱（邮箱统一小写存储）
         if not user:
-            user = cls.get_by_email(username_or_email)
+            user = cls.get_by_email(raw.lower())
         
         if not user:
             return False, None
@@ -190,8 +252,13 @@ class UserService:
         if cls.verify_password(password, user['password']):
             # 历史 MD5 哈希：登录成功后透明升级为 bcrypt
             if not str(user['password']).startswith("$2"):
+                new_hash = cls.hash_password(password)
                 db.execute('UPDATE users SET password = ? WHERE id = ?',
-                           (cls.hash_password(password), user['id']))
+                           (new_hash, user['id']))
+                try:
+                    user['password'] = new_hash
+                except TypeError:
+                    pass
             return True, user
         
         return False, None
@@ -215,6 +282,14 @@ class UserService:
             return None
         row = db.fetchone("SELECT banned_until FROM users WHERE username = ?", (username,))
         until = cls._parse_ts((row or {}).get("banned_until"))
+        if until and until > datetime.utcnow():
+            return until.strftime("%Y-%m-%d %H:%M UTC")
+        return None
+
+    @staticmethod
+    def _ban_active(user):
+        """user 行中的 banned_until 是否仍在封禁期内（已过期返回 None）。"""
+        until = UserService._parse_ts((user or {}).get("banned_until"))
         if until and until > datetime.utcnow():
             return until.strftime("%Y-%m-%d %H:%M UTC")
         return None
@@ -249,7 +324,7 @@ class UserService:
             role = row['role']
         except Exception:
             role = None
-        return role == 'admin' or row['username'] == 'admin'
+        return role == 'admin'
 
     @staticmethod
     def get_by_email(email):
@@ -311,8 +386,11 @@ class UserService:
     @staticmethod
     def update_email(username, new_email):
         """更新邮箱"""
+        new_email = _valid_email(new_email)
+        if not new_email:
+            return False, '邮箱格式无效'
         # 检查邮箱是否已被使用
-        existing = db.fetchone('SELECT id FROM users WHERE email = ? AND username != ?', 
+        existing = db.fetchone('SELECT id FROM users WHERE email = ? AND username != ?',
                                (new_email, username))
         if existing:
             return False, '邮箱已被其他用户使用'
@@ -469,7 +547,7 @@ class UserService:
 
         if UserService.is_admin(user['username']):
             admins = db.fetchone(
-                "SELECT COUNT(*) AS count FROM users WHERE role = 'admin' OR username = 'admin'"
+                "SELECT COUNT(*) AS count FROM users WHERE role = 'admin'"
             )
             if not admins or int(admins.get('count') or 0) <= 1:
                 return False, '不能删除最后一个管理员'

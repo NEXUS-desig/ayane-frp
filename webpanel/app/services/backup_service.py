@@ -222,12 +222,21 @@ def validate_backup(path):
                 return False, "数据库完整性校验失败"
             tables = {row[0] for row in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'")}
+            required = {"users", "tunnels", "nodes"}
+            missing = required - tables
+            if missing:
+                return False, "缺少数据表：" + ", ".join(sorted(missing))
+            # 校验核心列，防止恢复结构不兼容的库导致面板启动后全部 500
+            for table, cols in (
+                    ("users", {"id", "username", "password"}),
+                    ("tunnels", {"tunnel_id", "user_id"}),
+                    ("nodes", {"node_id", "host", "port"})):
+                have = {r[1] for r in conn.execute("PRAGMA table_info(%s)" % table)}
+                lack = cols - have
+                if lack:
+                    return False, "%s 表缺少必要字段：%s" % (table, ", ".join(sorted(lack)))
         finally:
             conn.close()
-        required = {"users", "tunnels", "nodes"}
-        missing = required - tables
-        if missing:
-            return False, "缺少数据表：" + ", ".join(sorted(missing))
         return True, "ok"
     except sqlite3.DatabaseError:
         return False, "不是有效的 SQLite 数据库"

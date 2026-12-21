@@ -11,7 +11,7 @@ from ..services.user_service import user_service
 from ..services.points_service import points_service
 from ..services.tunnel_service import tunnel_service
 from ..services import backup_service, cert_service, failover_service, server_service
-from .helpers import fail, admin_required, row_to_dict, xrw_required
+from .helpers import fail, admin_required, row_to_dict, xrw_required, json_body
 
 bp = Blueprint("api_admin", __name__)
 
@@ -111,9 +111,12 @@ def delete_user(user_id):
 @bp.route("/api/admin/users/<int:user_id>/password", methods=["PUT"])
 @admin_required
 def reset_password(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.reset_password(user_id, data.get("password"))
     if success:
+        if str(session.get("user_id")) == str(user_id):
+            fresh = user_service.get_by_id(user_id)
+            session["pw"] = user_service.password_fingerprint((fresh or {}).get("password"))
         return jsonify({"success": True, "message": message})
     return fail(message, 400)
 
@@ -128,7 +131,7 @@ def user_tunnels(user_id):
 @bp.route("/api/admin/users/<int:user_id>/limits", methods=["PUT"])
 @admin_required
 def update_limits(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_custom_limits(user_id, data)
     return jsonify({"success": success, "message": message})
 
@@ -136,7 +139,7 @@ def update_limits(user_id):
 @bp.route("/api/admin/users/<int:user_id>/bandwidth", methods=["PUT"])
 @admin_required
 def update_bandwidth(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.update_bandwidth(user_id, data.get("limit", 0))
     return jsonify({"success": success, "message": message})
 
@@ -144,7 +147,7 @@ def update_bandwidth(user_id):
 @bp.route("/api/admin/users/<int:user_id>/points", methods=["PUT"])
 @admin_required
 def update_points(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = points_service.update_user_points(user_id, data.get("points", 0))
     return jsonify({"success": success, "message": message})
 
@@ -152,7 +155,7 @@ def update_points(user_id):
 @bp.route("/api/admin/users/<int:user_id>/membership", methods=["PUT"])
 @admin_required
 def update_membership(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = points_service.update_user_membership(
         user_id, data.get("level_id", 0), data.get("days", 30))
     return jsonify({"success": success, "message": message})
@@ -221,7 +224,7 @@ def restore_backup():
 @bp.route("/api/admin/users/<int:user_id>/realname", methods=["PUT"])
 @admin_required
 def review_realname(user_id):
-    data = request.json or {}
+    data = json_body()
     success, message = user_service.review_realname(
         user_id, data.get("status"), data.get("note", ""))
     return jsonify({"success": success, "message": message}), (200 if success else 400)
@@ -250,7 +253,7 @@ def admin_server_orders():
 @bp.route("/api/admin/server-orders/<int:order_id>", methods=["PUT"])
 @admin_required
 def review_server_order(order_id):
-    data = request.json or {}
+    data = json_body()
     success, message = server_service.review_order(
         order_id, data.get("status"), data.get("note", ""), session.get("username", ""))
     return jsonify({"success": success, "message": message}), (200 if success else 400)

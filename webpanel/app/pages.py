@@ -24,9 +24,14 @@ def _logged_in():
     if "username" not in session:
         return False
     from .services.user_service import user_service as us
-    if us.is_banned(session["username"]):
+    status, info = us.check_session(
+        session.get("username"), session.get("user_id"), session.get("pw"))
+    if status != "ok":
         session.clear()
         return False
+    _user, fp = info
+    if session.get("pw") != fp:
+        session["pw"] = fp
     return True
 
 
@@ -69,7 +74,11 @@ def login():
     password = request.form.get("password")
     ip = client_ip()
 
-    ok, msg, retry = login_precheck(username, ip)
+    from .services.user_service import user_service as us
+    # 归一为账号真实用户名：防止用「用户名 / 邮箱」交替尝试绕过失败锁定
+    lock_name = us.resolve_login_username(username)
+
+    ok, msg, retry = login_precheck(lock_name, ip)
     if not ok:
         resp = make_response(render_template("auth.html", error=msg))
         resp.status_code = 429
@@ -79,21 +88,23 @@ def login():
     if not captcha_ok(request.form.get("captcha_id")):
         return render_template("auth.html", error="请完成图片验证码")
 
-    from .services.user_service import user_service as us
     success, user = us.login(username, password)
     if success:
         until = us.banned_until(user["username"])
         if until:
             return render_template("auth.html", error="账号因流量风控被临时限制至 %s" % until)
-        clear_login_failures(username, ip)
+        clear_login_failures(lock_name, ip)
+        clear_login_failures(user["username"], ip)
         # 防会话固定：登录成功后重建会话
         session.clear()
         # 勾选"保持登录状态"才使用长期会话
         session.permanent = request.form.get("remember") is not None
         session["username"] = user["username"]
         session["user_id"] = user["id"]
+        # 密码指纹：改密/管理员重置后旧会话自动失效
+        session["pw"] = us.password_fingerprint(user.get("password"))
         return redirect(url_for("dashboard"))
-    record_login_failure(username, ip)
+    record_login_failure(lock_name, ip)
     return render_template("auth.html", error="用户名/邮箱或密码错误")
 
 

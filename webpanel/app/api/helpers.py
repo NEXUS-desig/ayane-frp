@@ -21,17 +21,42 @@ def json_error(message, status):
     return fail(message, status)
 
 
+def json_body():
+    """安全读取 JSON 对象请求体；非对象/非法 JSON 一律返回空 dict（避免 415/500）。"""
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _verify_session():
+    """校验会话：账号仍存在、未被封禁、密码未变更。
+
+    返回 (user, error_response)。校验通过时顺带补写旧会话缺失的密码指纹。
+    """
+    username = session.get("username")
+    if not username:
+        return None, json_error("未登录", 401)
+    from ..services.user_service import user_service
+    status, info = user_service.check_session(
+        username, session.get("user_id"), session.get("pw"))
+    if status == "banned":
+        session.clear()
+        return None, fail("账号因流量风控被临时限制至 %s" % info, 403, code="BANNED")
+    if status != "ok":
+        session.clear()
+        return None, json_error("未登录", 401)
+    user, fp = info
+    if session.get("pw") != fp:
+        session["pw"] = fp
+    return user, None
+
+
 def login_required(f):
     """Require a logged-in session."""
     @wraps(f)
     def wrapper(*args, **kwargs):
-        if "username" not in session:
-            return json_error("未登录", 401)
-        from ..services.user_service import user_service
-        until = user_service.banned_until(session["username"])
-        if until:
-            session.clear()
-            return fail("账号因流量风控被临时限制至 %s" % until, 403, code="BANNED")
+        _user, error = _verify_session()
+        if error:
+            return error
         return f(*args, **kwargs)
     return wrapper
 
@@ -40,14 +65,10 @@ def admin_required(f):
     """Require the session to belong to an administrator (users.role)."""
     @wraps(f)
     def wrapper(*args, **kwargs):
-        if "username" not in session:
-            return json_error("未登录", 401)
-        from ..services.user_service import user_service
-        until = user_service.banned_until(session["username"])
-        if until:
-            session.clear()
-            return fail("账号因流量风控被临时限制至 %s" % until, 403, code="BANNED")
-        if not user_service.is_admin(session["username"]):
+        user, error = _verify_session()
+        if error:
+            return error
+        if str(user.get("role") or "") != "admin":
             return json_error("权限不足", 403)
         return f(*args, **kwargs)
     return wrapper

@@ -106,6 +106,8 @@ class Config:
     DEBUG = os.environ.get('DEBUG', 'false').lower() == 'true'
     # 面板公网访问地址（捐赠节点安装脚本默认面板地址；留空则回退为当前访问地址）
     PUBLIC_PANEL_URL = os.environ.get('PUBLIC_PANEL_URL', '').strip().rstrip('/')
+    # 受信反代地址（逗号分隔）：仅当直连对端在此列表内时才采信 X-Forwarded-For/Proto/Host
+    TRUSTED_PROXIES = os.environ.get('TRUSTED_PROXIES', '127.0.0.1,::1,::ffff:127.0.0.1')
 
     # Cloudflare DNS 自动回源（HTTP/HTTPS 自定义域名隧道主节点离线时切换 A 记录到备用节点）
     CLOUDFLARE_API_TOKEN = os.environ.get('CLOUDFLARE_API_TOKEN', '')

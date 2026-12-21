@@ -31,7 +31,7 @@
   --surface: #f1efea;
   --ink: #1b1c1b;
   --muted: #5f6563;
-  --faint: #8a908d;
+  --faint: #6c726e;
   --line: rgba(27, 28, 27, .14);
   --line-soft: rgba(27, 28, 27, .08);
   --action: #145c5c;
@@ -39,7 +39,7 @@
   --action-hover: #0e4747;
   --ok: #1d5c46;      --ok-bg: #e9f4ef;
   --err: #9b2c2c;     --err-bg: #fbeceb;
-  --warn: #b45309;    --warn-bg: #fbf1e3;
+  --warn: #a84a08;    --warn-bg: #fbf1e3;
   --info: #5f6563;    --info-bg: #f1efea;
   --overlay: rgba(20, 21, 20, .36);
   --overlay-strong: rgba(20, 21, 20, .42);
@@ -126,7 +126,17 @@ body {
 .muted { color: var(--muted); }
 a { color: var(--action); text-decoration: none; }
 button { font-family: inherit; }
-::focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--action); outline-offset: 2px;
+}
+:where(button, .menu-item, .tab-item) { -webkit-tap-highlight-color: transparent; }
+.skip-link {
+  position: fixed; left: 16px; top: 10px; z-index: 300;
+  padding: 9px 14px; border: 1px solid var(--action); border-radius: 4px;
+  background: var(--card); color: var(--ink); font-size: 13px; font-weight: 500;
+  transform: translateY(-160%); transition: transform .15s ease;
+}
+.skip-link:focus { transform: none; }
 select option { background: var(--card); color: var(--ink); }
 input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--ink);
@@ -155,6 +165,7 @@ body.has-bg .app { position: relative; z-index: 2; }
 }
 .section { display: none; max-width: 1120px; }
 .section.active { display: block; }
+.section h1:focus, .form-title:focus { outline: none; }
 
 /* ===== 侧边栏 ===== */
 .sidebar {
@@ -196,9 +207,9 @@ body.has-bg .app { position: relative; z-index: 2; }
   color: var(--faint); white-space: nowrap;
 }
 .menu-item {
-  display: flex; align-items: center; gap: 9px;
-  padding: 7px 10px; margin: 1px 0; border-radius: 4px;
-  font-size: 13.5px; color: var(--muted); cursor: pointer; white-space: nowrap;
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 7px 10px; margin: 1px 0; border: 0; border-radius: 4px; background: none;
+  font: 400 13.5px/1.5 var(--font-text); color: var(--muted); text-align: left; cursor: pointer; white-space: nowrap;
   transition: background-color .14s ease, color .14s ease;
 }
 .menu-item:hover { background: color-mix(in oklab, var(--surface) 60%, transparent); color: var(--ink); }
@@ -398,6 +409,7 @@ tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background-color .15s ease; }
 tbody tr:hover { background: color-mix(in oklab, var(--surface) 60%, transparent); }
 .cell-main { color: var(--ink); font-weight: 500; }
+.traffic-pair { display: inline-flex; flex-direction: column; gap: 1px; font: 400 11.5px/1.45 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cell-sub { font-size: 12px; color: var(--faint); margin-top: 2px; }
 .type-tag {
   display: inline-block; padding: 2px 7px; border-radius: 3px;
@@ -428,7 +440,8 @@ tbody tr:hover { background: color-mix(in oklab, var(--surface) 60%, transparent
 
 /* ===== 表单 ===== */
 .form-group { margin-bottom: 16px; min-width: 0; }
-.form-group label { display: block; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+.form-group label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 6px; }
+.form-group .req { font: 400 10px/1 var(--font-mono); color: var(--faint); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; }
 .form-input, .form-select {
   width: 100%; height: 36px; padding: 0 10px;
   background: var(--card); border: 1px solid var(--line); border-radius: 4px;
@@ -438,6 +451,9 @@ tbody tr:hover { background: color-mix(in oklab, var(--surface) 60%, transparent
 textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize: vertical; line-height: 1.6; }
 .form-input::placeholder, .form-select:invalid { color: color-mix(in oklab, var(--faint) 75%, transparent); }
 .form-input:focus, .form-select:focus { border-color: var(--action); box-shadow: 0 0 0 1px var(--action); }
+.form-input:focus-visible, .form-select:focus-visible { outline: 2px solid color-mix(in oklab, var(--action) 60%, transparent); outline-offset: 1px; }
+.form-input[aria-invalid="true"], .form-select[aria-invalid="true"] { border-color: var(--err); box-shadow: 0 0 0 1px color-mix(in oklab, var(--err) 65%, transparent); }
+.picker-trigger[aria-invalid="true"] { border-color: var(--err); }
 .form-input.is-plain { border-style: dashed; color: var(--muted); background: var(--bg); }
 .form-hint { margin: 6px 0 0; font-size: 12px; color: var(--faint); line-height: 1.6; }
 .input-group { display: flex; gap: 8px; }
@@ -449,7 +465,11 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 .empty-card { border: 1px dashed var(--line); border-radius: var(--r-md); }
 .empty-text { font-size: 14px; font-weight: 500; color: var(--ink); }
 .empty-sub { margin: 6px auto 14px; max-width: 560px; font-size: 12.5px; line-height: 1.8; color: var(--faint); }
+.empty-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .loading { text-align: center; padding: 36px; color: var(--faint); font-size: 13px; }
+.traffic-chart .empty-state { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; }
+.traffic-chart .empty-text { font-weight: 500; }
+.traffic-chart .empty-sub { margin-bottom: 0; }
 .spinner {
   display: inline-block; width: 20px; height: 20px; border-radius: 50%;
   border: 2px solid var(--line); border-top-color: var(--action);
@@ -568,7 +588,8 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 .tabs::-webkit-scrollbar { display: none; }
 .tab-item {
   padding: 9px 13px; margin-bottom: -1px; cursor: pointer; white-space: nowrap;
-  font-size: 13.5px; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0;
+  font: 400 13.5px/1.5 var(--font-text); color: var(--muted); background: none; border: 0;
+  border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0;
   transition: color .15s ease, border-color .15s ease, background-color .15s ease;
 }
 .tab-item:hover { color: var(--ink); background: var(--surface); }
@@ -599,7 +620,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 .traffic-legend .lg { display: inline-flex; align-items: center; gap: 7px; }
 .lg-line { width: 16px; height: 2px; border-radius: 1px; display: inline-block; flex: none; }
 .lg-up { background: var(--action); }
-.lg-down { background: color-mix(in oklab, var(--action) 55%, var(--faint)); }
+.lg-down { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); }
 .traffic-tip { margin-left: auto; font: 400 12px/1.5 var(--font-mono); color: var(--faint); }
 .traffic-chart { position: relative; min-height: 220px; }
 .traffic-chart svg { display: block; width: 100%; height: auto; }
@@ -607,7 +628,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 .traffic-chart .axis-label { font: 400 11px/1 var(--font-mono); fill: var(--faint); }
 .traffic-chart path.tline { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .traffic-chart path.t-up { stroke: var(--action); }
-.traffic-chart path.t-down { stroke: color-mix(in oklab, var(--action) 55%, var(--faint)); }
+.traffic-chart path.t-down { stroke: var(--muted); stroke-dasharray: 5 4; }
 .traffic-chart path.t-fill { fill: color-mix(in oklab, var(--action) 4%, transparent); stroke: none; }
 .traffic-chart .chdot { r: 3.5; fill: var(--action); stroke: var(--card); stroke-width: 1.5; }
 .traffic-chart .chdot.chdot-down { fill: color-mix(in oklab, var(--action) 55%, var(--faint)); }
@@ -660,10 +681,11 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 }
 .modal-header h3 { margin: 0; font: 600 15.5px/1.3 var(--font-display); letter-spacing: -0.01em; }
 .modal-close {
-  width: 28px; height: 28px; border: 0; border-radius: 4px; background: none;
+  width: 32px; height: 32px; border: 0; border-radius: 4px; background: none;
   color: var(--faint); font-size: 17px; line-height: 1; cursor: pointer;
   transition: background-color .14s ease, color .14s ease;
 }
+.modal-close:disabled { opacity: .4; cursor: default; }
 .modal-close:hover { background: var(--surface); color: var(--ink); }
 .modal-body { padding: 18px 20px; }
 .modal-footer {
@@ -680,7 +702,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
   text-align: left; cursor: pointer;
 }
 .picker-trigger::after { content: "›"; color: var(--faint); font-size: 18px; line-height: 1; }
-.picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
 .picker-card {
   display: block; width: 100%; text-align: left; cursor: pointer;
   background: var(--card); border: 1px solid var(--line); border-radius: 6px;
@@ -755,10 +777,17 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
   max-height: 84px;
 }
 .deploy-tip { font-size: 12px; color: var(--faint); margin-top: 8px; }
-/* 配置弹窗：头/脚固定，内容区滚动，避免底部按钮被挤出视口 */
-#configModal .modal { display: flex; flex-direction: column; }
-#configModal .modal-header, #configModal .modal-footer { flex: 0 0 auto; }
-#configModal .modal-body { flex: 1 1 auto; overflow-y: auto; }
+/* 头/脚固定、内容区滚动，避免底部按钮被挤出视口 */
+#configModal .modal, #formModal .modal, #pickerModal .modal, #otpModal .modal, #checkinModal .modal { display: flex; flex-direction: column; }
+#confirmModal #confirmBtn.btn-danger { background: var(--err); border-color: var(--err); color: var(--card); }
+#confirmModal #confirmBtn.btn-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--err) 88%, #000); border-color: color-mix(in oklab, var(--err) 88%, #000); }
+#configModal .modal-header, #configModal .modal-footer,
+#formModal .modal-header, #formModal .modal-footer,
+#pickerModal .modal-header, #pickerModal .modal-footer,
+#otpModal .modal-header, #otpModal .modal-footer,
+#checkinModal .modal-header, #checkinModal .modal-footer { flex: 0 0 auto; }
+#configModal .modal-body, #formModal .modal-body, #pickerModal .modal-body,
+#otpModal .modal-body, #checkinModal .modal-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 
 /* ===== Toast ===== */
 .toast-container {
@@ -775,6 +804,13 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 .toast.toast-out { opacity: 0; }
 .toast-icon { width: 16px; height: 16px; flex: none; margin-top: 1px; }
 .toast-icon svg { display: block; width: 100%; height: 100%; }
+.toast-msg { flex: 1; min-width: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.toast-close {
+  flex: none; width: 24px; height: 24px; margin: -2px -6px 0 0; padding: 0;
+  border: 0; border-radius: 3px; background: none; color: var(--faint);
+  font: 400 17px/1 var(--font-text); cursor: pointer;
+}
+.toast-close:hover { color: var(--ink); background: var(--surface); }
 .toast-success { border-left-color: var(--ok); } .toast-success .toast-icon { color: var(--ok); }
 .toast-error { border-left-color: var(--err); } .toast-error .toast-icon { color: var(--err); }
 .toast-warning { border-left-color: var(--warn); } .toast-warning .toast-icon { color: var(--warn); }
@@ -799,54 +835,95 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 @media (max-width: 768px) {
   .sidebar {
     position: fixed; left: 0; top: 0; bottom: 0; z-index: 60;
-    transform: translateX(-105%); transition: transform .22s var(--ease);
-    width: var(--sb-w); min-width: var(--sb-w);
+    transform: translateX(-105%); transition: transform .22s var(--ease), visibility 0s linear .22s;
+    width: min(288px, 86vw); min-width: min(288px, 86vw); visibility: hidden;
   }
-  .sidebar.mobile-open { transform: translateX(0); box-shadow: var(--shadow-drawer); }
-  .sidebar.collapsed { width: var(--sb-w); min-width: var(--sb-w); }
-  .sidebar.collapsed .menu-item { justify-content: flex-start; padding: 8px 10px; }
+  .sidebar.mobile-open { transform: translateX(0); box-shadow: var(--shadow-drawer); visibility: visible; transition: transform .22s var(--ease), visibility 0s linear 0s; }
+  .sidebar.collapsed { width: min(288px, 86vw); min-width: min(288px, 86vw); visibility: hidden; }
+  .sidebar.collapsed.mobile-open { visibility: visible; }
+  .sidebar.collapsed .menu-item { justify-content: flex-start; padding: 10px; }
   .sidebar.collapsed .menu-item .item-label, .sidebar.collapsed .menu-label { display: block; }
+  .menu-item { min-height: 44px; font-size: 14px; }
   .sb-toggle { display: none; }
-  .sb-close { display: inline-grid; place-items: center; margin-left: auto; }
+  .sb-close { display: inline-grid; place-items: center; margin-left: auto; width: 36px; height: 36px; }
   .sidebar-header { justify-content: flex-start; }
-  .tabs { flex-wrap: wrap; overflow: visible; border-bottom: 0; gap: 6px; margin-bottom: 18px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; border-bottom: 1px solid var(--line); gap: 4px; margin-bottom: 18px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
   .tab-item {
-    border: 1px solid var(--line); border-radius: 4px; background: var(--card);
-    padding: 6px 11px; margin: 0; font-size: 13px;
+    flex: none; border: 1px solid var(--line); border-radius: 4px; background: var(--card);
+    padding: 8px 12px; margin: 0; min-height: 38px; font-size: 13px;
   }
   .tab-item.active { border-color: var(--action); background: var(--surface); }
   .mobile-bar {
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 10px;
     position: sticky; top: 0; z-index: 50;
-    margin: -24px -20px 20px; padding: 10px 16px;
-    background: color-mix(in oklab, var(--bg) 92%, transparent);
-    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line-soft);
+    margin: 0 -20px 20px; padding: 9px 16px;
+    background: color-mix(in oklab, var(--bg) 94%, transparent);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line-soft);
   }
   .hamburger {
-    width: 36px; height: 36px; flex: none;
+    width: 38px; height: 38px; flex: none;
     border: 1px solid var(--line); border-radius: 5px; background: var(--card);
     color: var(--ink); cursor: pointer; display: grid; place-items: center;
   }
+  .mobile-bar .theme-toggle { width: 38px; height: 38px; }
   .mobile-bar__title { flex: 1; font: 600 15px/1 var(--font-display); letter-spacing: -0.01em; }
-  .mobile-bar .user-avatar { width: 30px; height: 30px; border-radius: 5px; }
-  .main { padding: 24px 20px 56px; }
+  .mobile-bar .user-avatar { width: 32px; height: 32px; border-radius: 5px; }
+  .main { padding: 0 20px 56px; }
   .section { max-width: none; }
-  .grid-stat, .grid-stat--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .grid-stat--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-stat, .grid-stat--3, .grid-stat--traffic { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-stat--3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .node-grid { grid-template-columns: 1fr; }
   .profile-grid { grid-template-columns: 1fr; }
-  .node-meta { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .node-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filter-bar .form-input { flex: 1 1 100%; }
+  .page-head { margin-bottom: 16px; }
+  .page-head h1 { font-size: 20px; }
+  .page-actions { width: 100%; }
+  .btn { height: 40px; }
+  .btn-sm, .btn-xs { height: 36px; padding: 0 12px; font-size: 13px; }
+  .modal-overlay { padding: 12px; align-items: flex-end; }
+  .modal { max-height: calc(100dvh - 24px); border-radius: 10px; }
+  .modal-header { padding: 14px 16px; }
+  .modal-body { padding: 16px; }
+  .modal-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .modal-close { width: 34px; height: 34px; }
+  .traffic-chart .empty-state { min-height: 180px; padding: 14px; }
+  .toast-container { left: 12px; right: 12px; top: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+  .toast { min-width: 0; max-width: none; width: 100%; }
+  /* 隧道表格在窄屏展开为卡片，避免横向裁切 */
+  #section-tunnels .table-wrap { margin: 0; padding: 0; overflow: visible; }
+  #section-tunnels table, #section-tunnels tbody, #section-tunnels tr, #section-tunnels td { display: block; }
+  #section-tunnels table { min-width: 0; }
+  #section-tunnels thead { display: none; }
+  #section-tunnels tbody { display: grid; gap: 10px; }
+  #section-tunnels tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px;
+    padding: 14px; border: 1px solid var(--line); border-radius: 6px;
+    background: color-mix(in oklab, var(--surface) 30%, var(--card));
+  }
+  #section-tunnels tbody tr:hover { background: color-mix(in oklab, var(--surface) 50%, var(--card)); }
+  #section-tunnels tbody td { padding: 0; border: 0; min-width: 0; }
+  #section-tunnels tbody td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 3px;
+    font: 400 10.5px/1.4 var(--font-mono); color: var(--faint); letter-spacing: .02em;
+  }
+  #section-tunnels tbody td[data-label="隧道"] { grid-column: 1 / -1; padding-bottom: 2px; }
+  #section-tunnels tbody td[data-label="隧道"]::before { display: none; }
+  #section-tunnels tbody td[data-label="操作"] { grid-column: 1 / -1; padding-top: 3px; }
+  #section-tunnels tbody td[data-label="操作"]::before { display: none; }
+  #section-tunnels tbody tr.empty-row { display: block; padding: 8px; background: transparent; border: 0; }
+  #section-tunnels tbody tr.empty-row td { display: block; }
+  #section-tunnels .row-actions { padding-top: 6px; border-top: 1px solid var(--line-soft); }
 }
 @media (max-width: 480px) {
-  .grid-stat { grid-template-columns: 1fr 1fr; }
-  .grid-stat--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stat-value { font-size: 21px; }
   #trafficPeak { font-size: 16px; }
   .otp-box { width: 40px; height: 48px; font-size: 18px; }
   .otp-boxes { gap: 6px; }
-  .main { padding: 20px 14px 48px; }
-  .mobile-bar { margin: -20px -14px 16px; }
+  .main { padding: 0 14px 48px; }
+  .mobile-bar { margin: 0 -14px 16px; padding: 8px 14px; }
   .card { padding: 16px; }
   .table-wrap { margin: 0 -16px; padding: 0 16px; }
 }
@@ -857,6 +934,8 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 </head>
 <body>
 
+<a class="skip-link" href="#mainContent">跳到主要内容</a>
+
 <div class="app">
   <!-- ===== 侧边栏 ===== -->
   <aside class="sidebar" id="sidebar">
@@ -865,37 +944,38 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
         <img src="{{ url_for('static', filename='img/logo-mark.png') }}" alt="绫音FRP">
         <span class="logo-name">绫音FRP</span>
       </a>
-      <button class="sb-toggle" type="button" onclick="appState.toggleSidebar()" title="折叠侧边栏" aria-label="折叠侧边栏"></button>
+      <button class="sb-toggle" id="sidebarToggleBtn" type="button" onclick="appState.toggleSidebar()" title="折叠侧边栏" aria-label="折叠侧边栏" aria-expanded="true" aria-controls="sidebar"></button>
       <button class="sb-close" type="button" onclick="appState.toggleMobileSidebar()" aria-label="关闭菜单">&times;</button>
     </div>
     <nav class="sb-nav" aria-label="主导航">
-      <div class="menu-item active" data-section="dashboard" onclick="appState.switchSection('dashboard')" title="控制台">
+      <button class="menu-item active" type="button" data-section="dashboard" onclick="appState.switchSection('dashboard')" title="控制台" aria-current="page">
         <span class="mi mi-dashboard" aria-hidden="true"></span><span class="item-label">控制台</span>
-      </div>
+      </button>
       <p class="menu-label">资源</p>
-      <div class="menu-item" data-section="tunnels" onclick="appState.switchSection('tunnels')" title="隧道列表">
+      <button class="menu-item" type="button" data-section="tunnels" onclick="appState.switchSection('tunnels')" title="隧道列表">
         <span class="mi mi-tunnels" aria-hidden="true"></span><span class="item-label">隧道列表</span>
-      </div>
-      <div class="menu-item" data-section="nodes" onclick="appState.switchSection('nodes')" title="节点管理">
-        <span class="mi mi-nodes" aria-hidden="true"></span><span class="item-label">节点管理</span>
-      </div>
-      <p class="menu-label">账户</p>
-      <div class="menu-item" data-section="points" onclick="appState.switchSection('points')" title="积分商城">
-        <span class="mi mi-points" aria-hidden="true"></span><span class="item-label">积分商城</span>
-      </div>
-      <div class="menu-item" data-section="server" onclick="appState.switchSection('server')" title="兑换服务器">
+      </button>
+      <button class="menu-item" type="button" data-section="nodes" onclick="appState.switchSection('nodes')" title="节点">
+        <span class="mi mi-nodes" aria-hidden="true"></span><span class="item-label">节点</span>
+      </button>
+      <button class="menu-item" type="button" data-section="server" onclick="appState.switchSection('server')" title="积分兑换服务器">
         <span class="mi mi-server" aria-hidden="true"></span><span class="item-label">兑换服务器</span>
-      </div>
-      <div class="menu-item" data-section="profile" onclick="appState.switchSection('profile')" title="个人中心">
+      </button>
+      <p class="menu-label">账户</p>
+      <button class="menu-item" type="button" data-section="points" onclick="appState.switchSection('points')" title="积分商城">
+        <span class="mi mi-heart" aria-hidden="true"></span><span class="item-label">积分商城</span>
+      </button>
+      <button class="menu-item" type="button" data-section="profile" onclick="appState.switchSection('profile')" title="个人中心">
         <span class="mi mi-profile" aria-hidden="true"></span><span class="item-label">个人中心</span>
-      </div>
-      <div class="menu-item" onclick="window.location.href='/docs'" title="使用文档">
+      </button>
+      <p class="menu-label">帮助</p>
+      <a class="menu-item" href="/docs" target="_blank" rel="noopener" title="使用文档">
         <span class="mi mi-book" aria-hidden="true"></span><span class="item-label">使用文档</span>
-      </div>
-      <div class="menu-item" id="adminMenuGroup" data-section="admin" style="display:none" onclick="appState.switchSection('admin')" title="管理员后台">
+      </a>
+      <button class="menu-item" id="adminMenuGroup" type="button" style="display:none;" data-section="admin" onclick="appState.switchSection('admin')" title="管理员后台">
         <span class="mi mi-shield" aria-hidden="true"></span><span class="item-label">管理员后台</span>
-      </div>
-    </nav>
+      </button>
+    </nav>    </nav>
     <div class="sidebar-footer">
       <span class="user-avatar">{{ username[:1]|upper }}</span>
       <span class="user-name">{{ username }}</span>
@@ -906,15 +986,15 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
       <button class="logout-btn" type="button" onclick="appState.logout()">退出</button>
     </div>
   </aside>
-  <div class="sb-overlay" id="sidebarOverlay" onclick="appState.toggleMobileSidebar()"></div>
+  <div class="sb-overlay" id="sidebarOverlay" aria-hidden="true" onclick="appState.closeMobileSidebar(true)"></div>
 
   <!-- ===== 主内容 ===== -->
-  <main class="main" id="mainContent">
+  <main class="main" id="mainContent" tabindex="-1">
     <div class="mobile-bar">
-      <button class="hamburger" type="button" onclick="appState.openMobileSidebar()" aria-label="打开菜单">
+      <button class="hamburger" id="mobileMenuBtn" type="button" onclick="appState.openMobileSidebar()" aria-label="打开菜单" aria-controls="sidebar" aria-expanded="false">
         <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 5h13M2.5 9h13M2.5 13h13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
-      <span class="mobile-bar__title">绫音FRP</span>
+      <span class="mobile-bar__title" id="mobileBarTitle">控制台</span>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色主题">
         <svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></svg>
         <svg class="tt-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8a8.3 8.3 0 1 0 10.4 10.4Z"/></svg>
@@ -977,10 +1057,10 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <div class="traffic-head">
             <h3 style="font-size:15px;font-weight:600;margin:0;">流量统计</h3>
             <div class="traffic-range" role="group" aria-label="时间范围">
-              <button class="tr-btn" type="button" data-uthours="1" onclick="appState.setUserTrafficRange(1)">1 小时</button>
-              <button class="tr-btn" type="button" data-uthours="6" onclick="appState.setUserTrafficRange(6)">6 小时</button>
-              <button class="tr-btn active" type="button" data-uthours="24" onclick="appState.setUserTrafficRange(24)">24 小时</button>
-              <button class="tr-btn" type="button" data-uthours="168" onclick="appState.setUserTrafficRange(168)">7 天</button>
+              <button class="tr-btn" type="button" data-uthours="1" aria-pressed="false" onclick="appState.setUserTrafficRange(1)">1 小时</button>
+              <button class="tr-btn" type="button" data-uthours="6" aria-pressed="false" onclick="appState.setUserTrafficRange(6)">6 小时</button>
+              <button class="tr-btn active" type="button" data-uthours="24" aria-pressed="true" onclick="appState.setUserTrafficRange(24)">24 小时</button>
+              <button class="tr-btn" type="button" data-uthours="168" aria-pressed="false" onclick="appState.setUserTrafficRange(168)">7 天</button>
             </div>
           </div>
           <div id="userTrafficChart" class="traffic-chart">
@@ -1006,7 +1086,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
             <h3>常见问题</h3>
             <div class="faq">
               <details><summary>如何创建第一条隧道？</summary><p>进入「隧道列表」点击创建，选择节点与协议，填写本地端口；远程端口留空会自动分配。</p></details>
-              <details><summary>客户端在哪里下载？</summary><p>隧道详情里可下载配置或一键安装脚本；Windows 客户端在页面顶部导航下载。</p></details>
+              <details><summary>客户端在哪里下载？</summary><p>打开隧道详情的「配置」可下载配置或一键安装脚本；Windows 启动器可在使用文档中获取。</p></details>
               <details><summary>节点显示离线怎么办？</summary><p>节点每 10 秒上报心跳，默认 35 秒无心跳判离线。稍等一轮刷新，或联系管理员确认节点服务状态。</p></details>
             </div>
           </div>
@@ -1030,10 +1110,10 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>隧道</th><th>类型</th><th>本地地址</th><th>远程端口</th><th>节点</th><th>状态</th><th>操作</th></tr>
+              <tr><th>隧道</th><th>类型</th><th>本地地址</th><th>远程端口</th><th>节点</th><th>流量</th><th>状态</th><th>操作</th></tr>
             </thead>
             <tbody id="tunnelTableBody">
-              <tr><td colspan="7"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr>
+              <tr class="empty-row"><td colspan="8"><div class="loading"><span class="spinner"></span><br>加载中...</div></td></tr>
             </tbody>
           </table>
         </div>
@@ -1107,7 +1187,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
         <h3>兑换码</h3>
         <p class="card-sub">输入管理员发放的兑换码，积分即时到账。</p>
         <div class="input-group" style="max-width:420px;">
-          <input class="form-input" id="redeemCodeInput" placeholder="请输入兑换码">
+          <input class="form-input" id="redeemCodeInput" aria-label="兑换码" placeholder="请输入兑换码">
           <button class="btn btn-primary" onclick="appState.redeemCode()">兑换</button>
         </div>
       </div>
@@ -1147,7 +1227,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <h3>修改用户名</h3>
           <p class="card-sub">其他用户看不到你的用户名，仅用于登录。</p>
           <div class="input-group">
-            <input class="form-input" id="profileUsername" placeholder="新用户名">
+            <input class="form-input" id="profileUsername" aria-label="新用户名" placeholder="新用户名">
             <button class="btn btn-primary" onclick="appState.updateUsername()">修改</button>
           </div>
         </div>
@@ -1159,10 +1239,10 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <p class="token-value" id="profileEmailCurrent">未绑定</p>
           <p class="card-sub">用于接收高风险操作的验证码，绑定后才能注销账户、重新生成 Token。</p>
           <div class="input-group">
-            <input class="form-input" id="profileEmail" placeholder="输入新邮箱地址" type="email" autocomplete="email">
+            <input class="form-input" id="profileEmail" aria-label="新邮箱地址" placeholder="输入新邮箱地址" type="email" autocomplete="email">
           </div>
           <div class="input-group" style="margin-top:8px;">
-            <input class="form-input" id="profileEmailPassword" placeholder="当前密码（验证身份）" type="password" autocomplete="current-password">
+            <input class="form-input" id="profileEmailPassword" aria-label="当前密码" placeholder="当前密码（验证身份）" type="password" autocomplete="current-password">
             <button class="btn btn-primary" onclick="appState.updateEmail()">更新</button>
           </div>
         </div>
@@ -1171,11 +1251,11 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <p class="card-sub">需要验证当前密码，新密码至少 6 位。</p>
           <div class="form-group">
             <label for="profileCurrentPassword">当前密码</label>
-            <input class="form-input" id="profileCurrentPassword" placeholder="当前密码" type="password" autocomplete="current-password">
+            <input class="form-input" id="profileCurrentPassword" aria-label="当前密码" placeholder="当前密码" type="password" autocomplete="current-password">
           </div>
           <div class="form-group" style="margin-bottom:12px;">
             <label for="profilePassword">新密码</label>
-            <input class="form-input" id="profilePassword" placeholder="新密码（至少 6 位）" type="password" autocomplete="new-password">
+            <input class="form-input" id="profilePassword" aria-label="新密码" placeholder="新密码（至少 6 位）" type="password" autocomplete="new-password">
           </div>
           <button class="btn btn-primary" onclick="appState.updatePassword()">修改密码</button>
         </div>
@@ -1183,7 +1263,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <h3>修改 QQ</h3>
           <p class="card-sub">方便管理员与你联系。</p>
           <div class="input-group">
-            <input class="form-input" id="profileQQ" placeholder="QQ 号">
+            <input class="form-input" id="profileQQ" aria-label="QQ 号" placeholder="QQ 号">
             <button class="btn btn-primary" onclick="appState.updateQQ()">修改</button>
           </div>
         </div>
@@ -1191,11 +1271,11 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <h3>联系方式</h3>
           <p class="card-sub">兑换服务器需要绑定邮箱，并至少绑定 QQ / 微信 / 手机号之一。</p>
           <div class="input-group">
-            <input class="form-input" id="profileWechat" placeholder="微信号">
+            <input class="form-input" id="profileWechat" aria-label="微信号" placeholder="微信号">
             <button class="btn btn-primary" onclick="appState.updateWechat()">绑定微信</button>
           </div>
           <div class="input-group" style="margin-top:8px;">
-            <input class="form-input" id="profilePhone" placeholder="手机号">
+            <input class="form-input" id="profilePhone" aria-label="手机号" placeholder="手机号">
             <button class="btn btn-primary" onclick="appState.updatePhone()">绑定手机</button>
           </div>
         </div>
@@ -1261,18 +1341,18 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
       </div>
 
       <div class="tabs" id="adminTabs" role="tablist" aria-label="管理后台分区">
-        <div class="tab-item active" data-tab="admin-frps" role="tab" aria-selected="true" onclick="appState.switchAdminTab('admin-frps')">流量监控</div>
-        <div class="tab-item" data-tab="admin-users" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-users')">用户管理</div>
-        <div class="tab-item" data-tab="admin-tunnels" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-tunnels')">隧道管理</div>
-        <div class="tab-item" data-tab="admin-nodes" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-nodes')">节点管理</div>
-        <div class="tab-item" data-tab="admin-donations" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-donations')">捐赠节点</div>
-        <div class="tab-item" data-tab="admin-server-orders" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-server-orders')">服务器订单</div>
-        <div class="tab-item" data-tab="admin-ads" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-ads')">广告位</div>
-        <div class="tab-item" data-tab="admin-traffic-flags" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-traffic-flags')">流量检测</div>
-        <div class="tab-item" data-tab="admin-certs" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-certs')">证书</div>
-        <div class="tab-item" data-tab="admin-codes" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-codes')">兑换码管理</div>
-        <div class="tab-item" data-tab="admin-points" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-points')">积分调整</div>
-        <div class="tab-item" data-tab="admin-backup" role="tab" aria-selected="false" onclick="appState.switchAdminTab('admin-backup')">容灾备份</div>
+        <button class="tab-item active" type="button" id="tabbtn-admin-frps" data-tab="admin-frps" role="tab" aria-selected="true" aria-controls="tab-admin-frps" tabindex="0" onclick="appState.switchAdminTab('admin-frps')">流量监控</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-users" data-tab="admin-users" role="tab" aria-selected="false" aria-controls="tab-admin-users" tabindex="-1" onclick="appState.switchAdminTab('admin-users')">用户管理</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-tunnels" data-tab="admin-tunnels" role="tab" aria-selected="false" aria-controls="tab-admin-tunnels" tabindex="-1" onclick="appState.switchAdminTab('admin-tunnels')">隧道管理</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-nodes" data-tab="admin-nodes" role="tab" aria-selected="false" aria-controls="tab-admin-nodes" tabindex="-1" onclick="appState.switchAdminTab('admin-nodes')">节点管理</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-donations" data-tab="admin-donations" role="tab" aria-selected="false" aria-controls="tab-admin-donations" tabindex="-1" onclick="appState.switchAdminTab('admin-donations')">捐赠节点</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-server-orders" data-tab="admin-server-orders" role="tab" aria-selected="false" aria-controls="tab-admin-server-orders" tabindex="-1" onclick="appState.switchAdminTab('admin-server-orders')">服务器订单</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-ads" data-tab="admin-ads" role="tab" aria-selected="false" aria-controls="tab-admin-ads" tabindex="-1" onclick="appState.switchAdminTab('admin-ads')">广告位</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-traffic-flags" data-tab="admin-traffic-flags" role="tab" aria-selected="false" aria-controls="tab-admin-traffic-flags" tabindex="-1" onclick="appState.switchAdminTab('admin-traffic-flags')">流量检测</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-certs" data-tab="admin-certs" role="tab" aria-selected="false" aria-controls="tab-admin-certs" tabindex="-1" onclick="appState.switchAdminTab('admin-certs')">证书</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-codes" data-tab="admin-codes" role="tab" aria-selected="false" aria-controls="tab-admin-codes" tabindex="-1" onclick="appState.switchAdminTab('admin-codes')">兑换码管理</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-points" data-tab="admin-points" role="tab" aria-selected="false" aria-controls="tab-admin-points" tabindex="-1" onclick="appState.switchAdminTab('admin-points')">积分调整</button>
+        <button class="tab-item" type="button" id="tabbtn-admin-backup" data-tab="admin-backup" role="tab" aria-selected="false" aria-controls="tab-admin-backup" tabindex="-1" onclick="appState.switchAdminTab('admin-backup')">容灾备份</button>
       </div>
 
       <div class="tab-content" id="tab-admin-donations" role="tabpanel">
@@ -1343,7 +1423,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 
         <div class="card">
           <div class="filter-bar">
-            <input class="form-input" id="adminDonationSearch" placeholder="搜索节点名 / 捐赠者" onkeydown="if(event.key==='Enter')appState.loadAdminDonations()">
+            <input class="form-input" id="adminDonationSearch" aria-label="搜索捐赠节点" placeholder="搜索节点名 / 捐赠者" onkeydown="if(event.key==='Enter')appState.loadAdminDonations()">
             <button class="btn btn-secondary btn-sm" onclick="appState.loadAdminDonations()">搜索</button>
           </div>
           <div class="table-wrap">
@@ -1509,10 +1589,10 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <h3>节点流量监控</h3>
           <div class="btn-group">
             <div class="traffic-range" role="group" aria-label="时间范围">
-              <button class="tr-btn" data-hours="1" onclick="appState.setTrafficRange(1)">1 小时</button>
-              <button class="tr-btn" data-hours="6" onclick="appState.setTrafficRange(6)">6 小时</button>
-              <button class="tr-btn active" data-hours="24" onclick="appState.setTrafficRange(24)">24 小时</button>
-              <button class="tr-btn" data-hours="168" onclick="appState.setTrafficRange(168)">7 天</button>
+              <button class="tr-btn" type="button" data-hours="1" aria-pressed="false" onclick="appState.setTrafficRange(1)">1 小时</button>
+              <button class="tr-btn" type="button" data-hours="6" aria-pressed="false" onclick="appState.setTrafficRange(6)">6 小时</button>
+              <button class="tr-btn active" type="button" data-hours="24" aria-pressed="true" onclick="appState.setTrafficRange(24)">24 小时</button>
+              <button class="tr-btn" type="button" data-hours="168" aria-pressed="false" onclick="appState.setTrafficRange(168)">7 天</button>
             </div>
             <button class="btn btn-ghost btn-sm btn-refresh" type="button" onclick="appState.manualRefresh(this, () => Promise.all([appState.loadTraffic(), appState.loadAdminFRPS()]))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>刷新</button>
           </div>
@@ -1544,7 +1624,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
       <!-- 用户管理 -->
       <div class="tab-content" id="tab-admin-users" role="tabpanel">
         <div class="filter-bar">
-          <input class="form-input" id="adminUserSearch" placeholder="搜索用户名..." onkeydown="if(event.key==='Enter')appState.loadAdminUsers()">
+          <input class="form-input" id="adminUserSearch" aria-label="搜索用户" placeholder="搜索用户名..." onkeydown="if(event.key==='Enter')appState.loadAdminUsers()">
           <button class="btn btn-secondary btn-sm" onclick="appState.loadAdminUsers()">搜索</button>
         </div>
         <div class="card">
@@ -1561,7 +1641,7 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
       <!-- 隧道管理 -->
       <div class="tab-content" id="tab-admin-tunnels" role="tabpanel">
         <div class="filter-bar">
-          <input class="form-input" id="adminTunnelSearch" placeholder="用户 ID..." onkeydown="if(event.key==='Enter')appState.loadAdminTunnels()">
+          <input class="form-input" id="adminTunnelSearch" aria-label="按用户 ID 搜索隧道" placeholder="用户 ID..." onkeydown="if(event.key==='Enter')appState.loadAdminTunnels()">
           <button class="btn btn-secondary btn-sm" onclick="appState.loadAdminTunnels()">查看隧道</button>
         </div>
         <div class="card">
@@ -1593,8 +1673,8 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
           <h3>生成兑换码</h3>
           <p class="card-sub">留空兑换码则自动生成随机码。</p>
           <div class="input-group" style="max-width:520px;">
-            <input class="form-input" id="adminCodeInput" placeholder="新兑换码（留空自动生成）">
-            <input class="form-input" id="adminCodePoints" placeholder="积分值" type="number" style="max-width:110px;" min="1">
+            <input class="form-input" id="adminCodeInput" aria-label="新兑换码" placeholder="新兑换码（留空自动生成）">
+            <input class="form-input" id="adminCodePoints" aria-label="兑换码积分值" placeholder="积分值" type="number" style="max-width:110px;" min="1">
             <button class="btn btn-primary" onclick="appState.createRedeemCode()">生成</button>
           </div>
         </div>
@@ -1656,21 +1736,21 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
 </div>
 
 <!-- ===== Toast ===== -->
-<div class="toast-container" id="toastContainer" aria-live="polite"></div>
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-relevant="additions"></div>
 
 <!-- ===== 复制指示 ===== -->
-<div class="copy-indicator" id="copyIndicator">已复制到剪贴板</div>
+<div class="copy-indicator" id="copyIndicator" role="status" aria-live="polite">已复制到剪贴板</div>
 
 <!-- ===== 确认弹窗 ===== -->
 <div class="modal-overlay" id="confirmModal">
-  <div class="modal" style="max-width:400px;" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal" style="max-width:400px;" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
     <div class="modal-header">
       <h3 id="confirmTitle">确认</h3>
       <button class="modal-close" type="button" onclick="appState.closeConfirm()" aria-label="关闭">&times;</button>
     </div>
     <div class="modal-body"><p id="confirmMessage"></p></div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" type="button" onclick="appState.closeConfirm()">取消</button>
+      <button class="btn btn-secondary" type="button" id="confirmCancelBtn" onclick="appState.closeConfirm()">取消</button>
       <button class="btn btn-primary" type="button" id="confirmBtn" data-default-text="确认" onclick="appState.confirmAction()">确认</button>
     </div>
   </div>
@@ -1697,11 +1777,11 @@ textarea.form-input { height: auto; min-height: 80px; padding: 9px 10px; resize:
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="formModalTitle">
     <div class="modal-header">
       <h3 id="formModalTitle">表单</h3>
-      <button class="modal-close" type="button" onclick="appState.closeForm()" aria-label="关闭">&times;</button>
+      <button class="modal-close" type="button" id="formCloseBtn" onclick="appState.closeForm()" aria-label="关闭">&times;</button>
     </div>
     <div class="modal-body" id="formModalBody"></div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" type="button" onclick="appState.closeForm()">取消</button>
+      <button class="btn btn-secondary" type="button" id="formCancelBtn" onclick="appState.closeForm()">取消</button>
       <button class="btn btn-primary" type="button" id="formModalBtn" onclick="appState.formSubmit()">提交</button>
     </div>
   </div>

@@ -10,6 +10,9 @@ const appState = {
   confirmCallback: null,
   formCallback: null,
   formFields: [],
+  _dialogStack: [],
+  _formBusy: false,
+  _confirmBusy: false,
   tunnelToDelete: null,
   tunnelToConfig: null,
   adminUsersData: [],
@@ -65,28 +68,152 @@ const appState = {
       this.applyAvatar(d.avatar_url || '');
       this.applyBackground(d.background_url || '');
     }).catch(() => {});
-    // 可点击的 div 导航项补齐键盘可达性（Enter / Space 触发）
-    document.querySelectorAll('.menu-item, #adminTabs .tab-item').forEach(el => {
-      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
-      if (!el.getAttribute('role')) el.setAttribute('role', 'button');
-      el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
-      });
-    });
     // 侧边栏折叠状态记忆在 localStorage（仅桌面端）
     if (localStorage.getItem('cf-sb') === '1' && window.innerWidth > 768) {
       this.sidebarCollapsed = true;
       document.getElementById('sidebar').classList.add('collapsed');
     }
-    // Escape 关闭弹层
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      if (document.getElementById('otpModal').classList.contains('open')) this.closeOtp();
-      else if (document.getElementById('confirmModal').classList.contains('open')) this.closeConfirm();
-      else if (document.getElementById('formModal').classList.contains('open')) this.closeForm();
-      else if (document.getElementById('checkinModal').classList.contains('open')) this.closeCheckin();
-      else if (document.getElementById('configModal').classList.contains('open')) this.closeConfig();
+    this.syncSidebarToggle();
+    this.wireChrome();
+  },
+
+  // 弹层焦点管理、Escape、响应式抽屉与管理后台 tab 的键盘操作
+  wireChrome() {
+    document.querySelectorAll('.tab-content').forEach(panel => {
+      const id = panel.id.replace(/^tab-/, 'tabbtn-');
+      if (document.getElementById(id)) panel.setAttribute('aria-labelledby', id);
     });
+    const tabs = Array.from(document.querySelectorAll('#adminTabs [role="tab"]'));
+    tabs.forEach(tab => {
+      tab.addEventListener('keydown', (e) => {
+        const i = tabs.indexOf(tab);
+        let next = null;
+        if (e.key === 'ArrowRight') next = tabs[(i + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft') next = tabs[(i - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') next = tabs[0];
+        else if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        next.focus();
+        next.click();
+      });
+    });
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target !== overlay) return;
+        const id = overlay.id;
+        if ((id === 'formModal' && this._formBusy) || (id === 'confirmModal' && this._confirmBusy)) return;
+        if (id === 'confirmModal') this.closeConfirm();
+        else if (id === 'pickerModal') this.closePicker();
+        else if (id === 'formModal') this.closeForm();
+        else if (id === 'otpModal') this.closeOtp();
+        else if (id === 'checkinModal') this.closeCheckin();
+        else if (id === 'configModal') this.closeConfig();
+      });
+    });
+    const formModal = document.getElementById('formModal');
+    if (formModal) {
+      formModal.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        const tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'textarea' || tag === 'button' || tag === 'a') return;
+        if (this._formBusy) return;
+        e.preventDefault();
+        this.formSubmit();
+      });
+    }
+    document.addEventListener('keydown', (e) => {
+      const sidebar = document.getElementById('sidebar');
+      const sidebarOpen = sidebar.classList.contains('mobile-open');
+      if (e.key === 'Escape') {
+        const top = this._dialogStack[this._dialogStack.length - 1];
+        if (top) {
+          if ((top === 'formModal' && this._formBusy) || (top === 'confirmModal' && this._confirmBusy)) return;
+          e.preventDefault();
+          if (top === 'confirmModal') this.closeConfirm();
+          else if (top === 'pickerModal') this.closePicker();
+          else if (top === 'formModal') this.closeForm();
+          else if (top === 'otpModal') this.closeOtp();
+          else if (top === 'checkinModal') this.closeCheckin();
+          else if (top === 'configModal') this.closeConfig();
+          return;
+        }
+        if (sidebarOpen) { e.preventDefault(); this.closeMobileSidebar(true); }
+        return;
+      }
+      if (e.key === 'Tab') {
+        const top = this._dialogStack[this._dialogStack.length - 1];
+        if (top) { this._trapFocus(e, document.getElementById(top)); return; }
+        if (sidebarOpen && window.innerWidth <= 768) this._trapFocus(e, sidebar);
+      }
+    });
+    let chartResizeTimer = 0;
+    window.addEventListener('resize', () => {
+      const sidebar = document.getElementById('sidebar');
+      if (window.innerWidth > 768 && sidebar.classList.contains('mobile-open')) this.closeMobileSidebar(false);
+      clearTimeout(chartResizeTimer);
+      chartResizeTimer = setTimeout(() => {
+        const dash = document.getElementById('section-dashboard');
+        const admin = document.getElementById('section-admin');
+        if (dash && dash.classList.contains('active')) this.loadUserTraffic();
+        if (admin && admin.classList.contains('active')) this.loadTraffic();
+      }, 220);
+    });
+  },
+
+  openOverlay(id, focusSelector) {
+    const overlay = document.getElementById(id);
+    if (!overlay) return;
+    const active = document.activeElement;
+    if (!overlay.classList.contains('open')) {
+      overlay._returnFocus = active && active !== document.body ? active : null;
+      overlay.classList.add('open');
+      this._dialogStack.push(id);
+    }
+    this._syncAppInert();
+    const target = focusSelector ? overlay.querySelector(focusSelector) : null;
+    const first = target || overlay.querySelector('[data-autofocus]') || this._focusables(overlay)[0];
+    requestAnimationFrame(() => { if (first && document.contains(first)) first.focus(); });
+  },
+
+  closeOverlay(id, restoreFocus) {
+    const overlay = document.getElementById(id);
+    if (!overlay || !overlay.classList.contains('open')) return;
+    overlay.classList.remove('open');
+    this._dialogStack = this._dialogStack.filter(x => x !== id);
+    this._syncAppInert();
+    const ret = overlay._returnFocus;
+    overlay._returnFocus = null;
+    const owner = ret && ret.closest ? ret.closest('.modal-overlay') : null;
+    if (restoreFocus !== false && ret && document.contains(ret) && (!owner || owner.classList.contains('open'))) {
+      requestAnimationFrame(() => { try { ret.focus(); } catch (e) {} });
+    } else if (restoreFocus !== false && window.innerWidth <= 768) {
+      const btn = document.getElementById('mobileMenuBtn');
+      if (btn) requestAnimationFrame(() => btn.focus());
+    }
+  },
+
+  _syncAppInert() {
+    const app = document.querySelector('.app');
+    if (app) app.inert = this._dialogStack.length > 0;
+  },
+
+  _focusables(scope) {
+    if (!scope) return [];
+    const sel = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(scope.querySelectorAll(sel)).filter(el => el.getClientRects().length > 0 && !el.closest('[hidden]'));
+  },
+
+  _trapFocus(e, scope) {
+    const items = this._focusables(scope);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !scope.contains(active))) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
+      e.preventDefault(); first.focus();
+    }
   },
 
   updateGreeting() {
@@ -121,34 +248,91 @@ const appState = {
     this.sidebarCollapsed = !this.sidebarCollapsed;
     document.getElementById('sidebar').classList.toggle('collapsed', this.sidebarCollapsed);
     localStorage.setItem('cf-sb', this.sidebarCollapsed ? '1' : '0');
+    this.syncSidebarToggle();
+  },
+
+  syncSidebarToggle() {
+    const btn = document.getElementById('sidebarToggleBtn');
+    if (!btn) return;
+    const label = this.sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏';
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-expanded', this.sidebarCollapsed ? 'false' : 'true');
   },
 
   openMobileSidebar() {
-    document.getElementById('sidebar').classList.add('mobile-open');
-    document.getElementById('sidebarOverlay').classList.add('open');
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('sidebarOverlay');
+    const btn = document.getElementById('mobileMenuBtn');
+    const active = document.activeElement;
+    this._sidebarReturnFocus = active && active !== document.body && active !== document.documentElement ? active : null;
+    sidebar.classList.add('mobile-open');
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    const main = document.getElementById('mainContent');
+    if (main && window.innerWidth <= 768) main.inert = true;
+    const current = sidebar.querySelector('.menu-item.active') || sidebar.querySelector('.sb-close');
+    requestAnimationFrame(() => { if (current) current.focus(); });
+  },
+
+  closeMobileSidebar(restoreFocus) {
+    const sidebar = document.getElementById('sidebar');
+    const wasOpen = sidebar.classList.contains('mobile-open');
+    sidebar.classList.remove('mobile-open');
+    const overlay = document.getElementById('sidebarOverlay');
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    const btn = document.getElementById('mobileMenuBtn');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    const main = document.getElementById('mainContent');
+    if (main) main.inert = false;
+    if (wasOpen && restoreFocus) {
+      const back = this._sidebarReturnFocus || btn;
+      if (back && document.contains(back)) requestAnimationFrame(() => back.focus());
+    }
+    this._sidebarReturnFocus = null;
   },
 
   toggleMobileSidebar() {
-    document.getElementById('sidebar').classList.remove('mobile-open');
-    document.getElementById('sidebarOverlay').classList.remove('open');
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar.classList.contains('mobile-open')) this.closeMobileSidebar(true);
+    else this.openMobileSidebar();
   },
 
   closeMobileSidebarIfNeeded() {
-    if (window.innerWidth <= 768) this.toggleMobileSidebar();
+    if (window.innerWidth <= 768) this.closeMobileSidebar(false);
   },
 
   // ===== 分区切换 =====
   switchSection(id) {
+    const wasMobileNav = window.innerWidth <= 768 && document.getElementById('sidebar').classList.contains('mobile-open');
     if (id === 'tunnels' || id === 'dashboard') this.loadTrafficSummary();
     if (id === 'dashboard') this.loadUserTraffic();
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
     const target = document.getElementById('section-' + id);
     if (target) target.classList.add('active');
-    document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
+    document.querySelectorAll('.menu-item').forEach(m => {
+      m.classList.remove('active');
+      m.removeAttribute('aria-current');
+    });
     const menuItem = document.querySelector('.menu-item[data-section="' + id + '"]');
-    if (menuItem) menuItem.classList.add('active');
+    if (menuItem) {
+      menuItem.classList.add('active');
+      menuItem.setAttribute('aria-current', 'page');
+    }
+    const titles = { dashboard: '控制台', tunnels: '隧道列表', nodes: '节点', points: '积分商城', server: '兑换服务器', profile: '个人中心', admin: '管理员后台' };
+    const barTitle = document.getElementById('mobileBarTitle');
+    if (barTitle) barTitle.textContent = titles[id] || '绫音FRP';
+    document.title = (titles[id] ? titles[id] + ' · ' : '') + '绫音FRP';
     this.currentSection = id;
     this.closeMobileSidebarIfNeeded();
+    const main = document.getElementById('mainContent');
+    if (main) main.scrollTop = 0;
+    if (wasMobileNav && target) {
+      const h1 = target.querySelector('h1');
+      if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); }
+    }
     switch (id) {
       case 'dashboard': this.loadDashboard(); this.loadAds(); break;
       case 'tunnels': this.loadTunnels(); break;
@@ -168,7 +352,7 @@ const appState = {
   // ===== 基础组件 =====
   showToast(msg, type, duration) {
     type = type || 'info';
-    duration = duration || 3200;
+    duration = duration || (type === 'error' ? 5200 : 3400);
     const container = document.getElementById('toastContainer');
     const icons = {
       success: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -176,15 +360,27 @@ const appState = {
       warning: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14H1L8 1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.2M8 11.6v.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
       info: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 7.2v3.6M8 4.9v.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
     };
+    // 最多保持 3 条，避免连续报错铺满屏幕
+    while (container.children.length >= 3) container.firstElementChild.remove();
     const toast = document.createElement('div');
     toast.className = 'toast toast-' + type;
-    toast.setAttribute('role', 'status');
-    toast.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span><span>' + this.escapeHtml(msg) + '</span>';
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.innerHTML = '<span class="toast-icon">' + (icons[type] || icons.info) + '</span>' +
+      '<span class="toast-msg">' + this.escapeHtml(msg) + '</span>' +
+      '<button class="toast-close" type="button" aria-label="关闭通知">&times;</button>';
     container.appendChild(toast);
-    setTimeout(() => {
+    let timer = 0;
+    const dismiss = () => {
+      if (!toast.isConnected) return;
+      clearTimeout(timer);
       toast.classList.add('toast-out');
-      setTimeout(() => toast.remove(), 260);
-    }, duration);
+      timer = setTimeout(() => toast.remove(), 220);
+    };
+    const schedule = () => { clearTimeout(timer); timer = setTimeout(dismiss, duration); };
+    toast.querySelector('.toast-close').addEventListener('click', dismiss);
+    toast.addEventListener('mouseenter', () => clearTimeout(timer));
+    toast.addEventListener('mouseleave', schedule);
+    schedule();
   },
 
   fmtNum(n) {
@@ -200,6 +396,16 @@ const appState = {
     if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
     if (v >= 1024) return (v / 1024).toFixed(1) + ' KB';
     return Math.round(v) + ' B';
+  },
+  fmtAgo(seconds) {
+    if (seconds === null || seconds === undefined || seconds === '') return '-';
+    const sec = Number(seconds);
+    if (!Number.isFinite(sec) || sec < 0) return '-';
+    if (sec < 60) return '刚刚';
+    if (sec < 3600) return Math.floor(sec / 60) + ' 分钟前';
+    if (sec < 86400) return Math.floor(sec / 3600) + ' 小时前';
+    if (sec < 2592000) return Math.floor(sec / 86400) + ' 天前';
+    return '超过 30 天';
   },
 
   memberLabel(v) {
@@ -253,21 +459,47 @@ const appState = {
     document.getElementById('confirmMessage').textContent = msg;
     document.getElementById('confirmTitle').textContent = title || '确认';
     const btn = document.getElementById('confirmBtn');
-    btn.textContent = danger ? '删除' : (btn.dataset.defaultText || '确认');
-    btn.classList.toggle('btn-danger', !!danger);
-    btn.classList.toggle('btn-primary', !danger);
+    btn.textContent = danger ? '确认删除' : '确认';
+    btn.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+    btn.disabled = false;
+    const cancel = document.getElementById('confirmCancelBtn');
+    if (cancel) cancel.disabled = false;
     this.confirmCallback = callback;
-    document.getElementById('confirmModal').classList.add('open');
+    this._confirmBusy = false;
+    this.openOverlay('confirmModal', danger ? '#confirmCancelBtn' : '#confirmBtn');
   },
 
   closeConfirm() {
-    document.getElementById('confirmModal').classList.remove('open');
+    if (this._confirmBusy) return;
+    this.closeOverlay('confirmModal');
     this.confirmCallback = null;
   },
 
   confirmAction() {
-    if (typeof this.confirmCallback === 'function') this.confirmCallback();
-    this.closeConfirm();
+    if (this._confirmBusy) return;
+    const cb = this.confirmCallback;
+    if (typeof cb !== 'function') { this.closeConfirm(); return; }
+    const btn = document.getElementById('confirmBtn');
+    const cancel = document.getElementById('confirmCancelBtn');
+    let result;
+    try { result = cb(); } catch (e) { result = Promise.resolve(); }
+    if (!result || typeof result.then !== 'function') {
+      this.closeConfirm();
+      return;
+    }
+    this._confirmBusy = true;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '处理中…';
+    if (cancel) cancel.disabled = true;
+    result.catch(() => {}).finally(() => {
+      this._confirmBusy = false;
+      btn.disabled = false;
+      btn.textContent = original;
+      if (cancel) cancel.disabled = false;
+      this.closeOverlay('confirmModal');
+      this.confirmCallback = null;
+    });
   },
 
   // ===== 卡片选择器 =====
@@ -282,7 +514,7 @@ const appState = {
       grid.innerHTML = options.map(o => {
         const selected = String(o.value) === String(hidden.value);
         return '<button type="button" class="picker-card' + (selected ? ' selected' : '') +
-          '" data-picker-value="' + this.escapeHtml(String(o.value)) + '">' +
+          '" data-picker-value="' + this.escapeHtml(String(o.value)) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">' +
           '<span class="picker-card__name">' + this.escapeHtml(o.label || '') + '</span>' +
           (o.desc ? '<span class="picker-card__desc">' + this.escapeHtml(o.desc) + '</span>' : '') +
           (o.meta ? '<span class="picker-card__meta">' + this.escapeHtml(o.meta) + '</span>' : '') +
@@ -292,16 +524,18 @@ const appState = {
       grid.querySelectorAll('[data-picker-value]').forEach(btn => {
         btn.addEventListener('click', () => {
           this._picker.selected = btn.getAttribute('data-picker-value');
-          grid.querySelectorAll('.picker-card').forEach(c => c.classList.remove('selected'));
+          grid.querySelectorAll('.picker-card').forEach(c => { c.classList.remove('selected'); c.setAttribute('aria-pressed', 'false'); });
           btn.classList.add('selected');
+          btn.setAttribute('aria-pressed', 'true');
         });
       });
     }
-    document.getElementById('pickerModal').classList.add('open');
+    const pickerGrid = document.getElementById('pickerGrid');
+    this.openOverlay('pickerModal', pickerGrid && pickerGrid.querySelector('.picker-card.selected:not([disabled])') ? '.picker-card.selected:not([disabled])' : '.picker-card:not([disabled])');
   },
 
   closePicker() {
-    document.getElementById('pickerModal').classList.remove('open');
+    this.closeOverlay('pickerModal');
     this._picker = null;
   },
 
@@ -313,7 +547,11 @@ const appState = {
     const opt = (p.field.options || []).find(o => String(o.value) === String(p.selected));
     if (opt) p.trigger.textContent = opt.label + (opt.badge ? ' · ' + opt.badge : '');
     p.hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    p.trigger.setAttribute('aria-invalid', 'false');
+    const err = p.trigger.closest('.form-group') && p.trigger.closest('.form-group').querySelector('.form-error');
+    if (err) err.remove();
     this.closePicker();
+    requestAnimationFrame(() => { try { p.trigger.focus(); } catch (e) {} });
   },
 
   // ===== 表单弹窗（动态字段） =====
@@ -388,7 +626,12 @@ const appState = {
       group.setAttribute('data-field', f.name);
       const label = document.createElement('label');
       label.textContent = f.label || f.name;
-      group.appendChild(label);
+      if (f.required) {
+        const req = document.createElement('span');
+        req.className = 'req';
+        req.textContent = '必填';
+        label.appendChild(req);
+      }
       if (f.type === 'picker') {
         const hidden = document.createElement('input');
         hidden.type = 'hidden';
@@ -396,23 +639,31 @@ const appState = {
         hidden.value = f.value || '';
         const trigger = document.createElement('button');
         trigger.type = 'button';
+        trigger.id = 'formPicker_' + f.name;
         trigger.className = 'form-input picker-trigger';
+        trigger.setAttribute('aria-haspopup', 'dialog');
         const current = (f.options || []).find(o => String(o.value) === String(hidden.value));
         trigger.textContent = current ? current.label : (f.placeholder || '点击选择');
         trigger.disabled = !(f.options && f.options.length);
         trigger.addEventListener('click', () => this.openPicker(f, hidden, trigger));
+        label.htmlFor = trigger.id;
+        group.appendChild(label);
         group.appendChild(trigger);
         group.appendChild(hidden);
         if (f.hint) {
           const hint = document.createElement('p');
           hint.className = 'form-hint';
+          hint.id = 'formFieldHint_' + f.name;
           hint.textContent = f.hint;
+          trigger.setAttribute('aria-describedby', hint.id);
           group.appendChild(hint);
         }
         this._attachFieldSummary(f, group, hidden);
         body.appendChild(group);
         return;
       }
+      label.htmlFor = 'formField_' + f.name;
+      group.appendChild(label);
       let input;
       if (f.type === 'select') {
         input = document.createElement('select');
@@ -436,6 +687,10 @@ const appState = {
         input.placeholder = f.placeholder || '';
       }
       input.id = 'formField_' + f.name;
+      if (f.autocomplete) input.setAttribute('autocomplete', f.autocomplete);
+      if (f.integer) { input.inputMode = 'numeric'; input.setAttribute('step', '1'); }
+      if (f.min !== undefined) input.min = f.min;
+      if (f.max !== undefined) input.max = f.max;
       if (f.type === 'select') {
         // 只有显式给了 value 且命中选项时才设置，避免 value='' 把选择清空
         if (f.value !== undefined && f.value !== null && f.value !== '') input.value = f.value;
@@ -451,10 +706,15 @@ const appState = {
       if (f.hint) {
         const hint = document.createElement('p');
         hint.className = 'form-hint';
+        hint.id = 'formFieldHint_' + f.name;
         hint.textContent = f.hint;
+        input.setAttribute('aria-describedby', hint.id);
         group.appendChild(hint);
       }
       this._attachFieldSummary(f, group, input);
+      const clear = () => this.clearFieldError(f.name);
+      input.addEventListener('input', clear);
+      input.addEventListener('change', clear);
       body.appendChild(group);
     });
     body.querySelectorAll('input, select, textarea').forEach(el => {
@@ -466,43 +726,73 @@ const appState = {
     this._applyFormConditions();
     const btn = document.getElementById('formModalBtn');
     btn.style.display = opts.submit === false ? 'none' : '';
-    document.getElementById('formModal').classList.add('open');
-    const first = body.querySelector('input:not(.is-plain), select, textarea');
-    if (first && opts.submit !== false) setTimeout(() => first.focus(), 60);
+    btn.disabled = false;
+    btn.textContent = opts.submitLabel || '提交';
+    this._formBusy = false;
+    this.openOverlay('formModal', '.modal-body input:not([type="hidden"]):not(.is-plain), .modal-body select, .modal-body textarea, .modal-body .picker-trigger:not([disabled])');
   },
 
   closeForm() {
-    document.getElementById('formModal').classList.remove('open');
+    if (this._formBusy) return;
+    this.closeOverlay('formModal');
     this.formCallback = null;
     this.formFields = [];
+  },
+
+  clearFieldError(name) {
+    const el = document.getElementById('formField_' + name);
+    if (!el) return;
+    el.classList.remove('is-invalid');
+    if (el.getAttribute('aria-invalid') === 'true') el.setAttribute('aria-invalid', 'false');
+    const trigger = document.getElementById('formPicker_' + name);
+    if (trigger) {
+      trigger.classList.remove('is-invalid');
+      trigger.setAttribute('aria-invalid', 'false');
+    }
+    const group = (trigger || el).closest('.form-group');
+    if (group) group.querySelectorAll('.form-error').forEach(e => e.remove());
   },
 
   markFieldError(name, message) {
     const el = document.getElementById('formField_' + name);
     if (!el) return;
+    const trigger = document.getElementById('formPicker_' + name);
+    const focusEl = trigger || el;
     el.classList.add('is-invalid');
-    // 只清空出错的这一格，其余字段保持原样
-    if (el.tagName !== 'SELECT') el.value = '';
-    const group = el.closest('.form-group');
+    el.setAttribute('aria-invalid', 'true');
+    if (trigger) {
+      trigger.classList.add('is-invalid');
+      trigger.setAttribute('aria-invalid', 'true');
+    }
+    const group = focusEl.closest('.form-group');
     if (group) {
       let hint = group.querySelector('.form-error');
       if (!hint) {
         hint = document.createElement('p');
         hint.className = 'form-error';
+        hint.id = 'formFieldError_' + name;
         group.appendChild(hint);
       }
+      focusEl.setAttribute('aria-describedby', hint.id);
       hint.textContent = message;
     }
-    el.focus();
-    setTimeout(() => el.classList.remove('is-invalid'), 2000);
+    focusEl.focus();
   },
 
   clearFieldErrors() {
     document.querySelectorAll('#formModalBody .form-error').forEach(e => e.remove());
-    document.querySelectorAll('#formModalBody .form-input').forEach(e => e.classList.remove('is-invalid'));
+    document.querySelectorAll('#formModalBody .form-input').forEach(e => {
+      e.classList.remove('is-invalid');
+      if (e.getAttribute('aria-invalid') === 'true') e.setAttribute('aria-invalid', 'false');
+    });
+    document.querySelectorAll('#formModalBody .picker-trigger').forEach(e => {
+      e.classList.remove('is-invalid');
+      if (e.getAttribute('aria-invalid') === 'true') e.setAttribute('aria-invalid', 'false');
+    });
   },
 
   formSubmit() {
+    if (this._formBusy) return;
     const data = {};
     this.formFields.forEach(f => {
       const el = document.getElementById('formField_' + f.name);
@@ -510,19 +800,27 @@ const appState = {
     });
     this.clearFieldErrors();
 
-    // 逐个字段校验：只清空出错的那一格
     for (const f of this.formFields) {
       const group = document.querySelector('#formModalBody .form-group[data-field="' + f.name + '"]');
       if (group && group.style.display === 'none') continue;
       const v = data[f.name];
       const empty = !(v !== null && v !== undefined && String(v).trim());
       if (f.required && empty) {
-        this.markFieldError(f.name, '请填写' + (f.label || f.name));
+        this.markFieldError(f.name, (f.type === 'picker' ? '请选择' : '请填写') + (f.label || f.name));
         return;
       }
       if (f.type === 'number' && !empty && !/^-?\d+(\.\d+)?$/.test(String(v).trim())) {
         this.markFieldError(f.name, '请填写数字');
         return;
+      }
+      if (f.integer && !empty && !/^-?\d+$/.test(String(v).trim())) {
+        this.markFieldError(f.name, '请填写整数');
+        return;
+      }
+      if (f.type === 'number' && !empty) {
+        const num = Number(v);
+        if (f.min !== undefined && num < f.min) { this.markFieldError(f.name, '不能小于 ' + f.min); return; }
+        if (f.max !== undefined && num > f.max) { this.markFieldError(f.name, '不能大于 ' + f.max); return; }
       }
       if (f.type === 'email' && !empty && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v).trim())) {
         this.markFieldError(f.name, '邮箱格式不正确');
@@ -532,20 +830,43 @@ const appState = {
 
     if (typeof this.formCallback !== 'function') { this.closeForm(); return; }
 
-    // 回调返回 Promise 时：成功才关闭，失败保留已填内容
     let result;
     try {
       result = this.formCallback(data);
     } catch (e) {
+      this.showToast('提交失败，请稍后重试', 'error');
       return;
     }
     if (result && typeof result.then === 'function') {
       const btn = document.getElementById('formModalBtn');
-      if (btn) { btn.disabled = true; }
+      this._formBusy = true;
+      const formClose = document.getElementById('formCloseBtn');
+      const formCancel = document.getElementById('formCancelBtn');
+      if (formModal) formModal.setAttribute('aria-busy', 'true');
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+        btn.textContent = '提交中…';
+      }
+      if (formClose) formClose.disabled = true;
+      if (formCancel) formCancel.disabled = true;
       result.then(ok => {
-        if (ok !== false) this.closeForm();
-      }).catch(() => { /* 失败：保留表单 */ })
-        .finally(() => { if (btn) btn.disabled = false; });
+        if (ok !== false) {
+          this._formBusy = false;
+          this.closeForm();
+        }
+      }).catch(() => { /* 失败：保留表单。接口错误已由 api() 提示 */ })
+        .finally(() => {
+          this._formBusy = false;
+          if (formModal) formModal.removeAttribute('aria-busy');
+          if (btn) {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            btn.textContent = '提交';
+          }
+          if (formClose) formClose.disabled = false;
+          if (formCancel) formCancel.disabled = false;
+        });
     } else {
       this.closeForm();
     }
@@ -709,7 +1030,7 @@ const appState = {
   },
 
   showCheckin() {
-    document.getElementById('checkinModal').classList.add('open');
+    this.openOverlay('checkinModal', '#checkinDoBtn');
     const btn = document.getElementById('checkinDoBtn');
     const sub = document.getElementById('checkinModalSub');
     this.api('GET', '/api/checkin/stats').then(stats => {
@@ -727,7 +1048,7 @@ const appState = {
   },
 
   closeCheckin() {
-    document.getElementById('checkinModal').classList.remove('open');
+    this.closeOverlay('checkinModal');
     // 下次打开恢复初始视图
     const body = document.getElementById('checkinModalBody');
     if (body && this._checkinTpl) body.innerHTML = this._checkinTpl;
@@ -785,7 +1106,7 @@ const appState = {
       set('sumDownload', down);
       set('sumClients', clients);
       set('sumNodes', nodes);
-      set('tunnelTrafficSummary', '今日 ↑' + up + ' · ↓' + down + ' · 连接 ' + clients);
+      set('tunnelTrafficSummary', '今日 ↑' + String(up).replace(/ /g, '\u00a0') + ' · ↓' + String(down).replace(/ /g, '\u00a0') + ' · 连接 ' + clients);
     } catch (e) { /* 统计失败不影响页面 */ }
   },
 
@@ -1114,7 +1435,7 @@ const appState = {
         this.loadAdminAds();
         this.loadAds();
       } catch (e) { /* 已提示 */ }
-    }, '删除');
+    }, '删除广告', true);
   },
 
   async loadTunnels() {
@@ -1123,11 +1444,11 @@ const appState = {
       const data = await this.api('GET', '/api/tunnels');
       const tunnels = data.tunnels ?? data ?? [];
       this._tunnels = tunnels;
-      const sig = JSON.stringify(tunnels.map(t => [t.tunnel_id, t.status, t.disabled, t.name, t.remote_port, t.backup_node_id, t.backup_node_name, t.proxy_protocol]));
+      const sig = JSON.stringify(tunnels.map(t => [t.tunnel_id, t.status, t.disabled, t.name, t.remote_port, t.local_ip, t.local_port, t.node_host, t.traffic_up, t.traffic_down, t.backup_node_id, t.backup_node_name, t.proxy_protocol]));
       if (sig === this._tunnelsSig) return;
       this._tunnelsSig = sig;
       if (!tunnels.length) {
-        tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="empty-text">还没有隧道</div><div class="empty-sub">创建第一条隧道，把内网服务发布到公网</div><button class="btn btn-primary btn-sm" onclick="appState.showCreateTunnel()">创建隧道</button></div></td></tr>';
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8"><div class="empty-state"><div class="empty-text">还没有隧道</div><div class="empty-sub">创建第一条隧道，把内网服务发布到公网。配置可下载，客户端也能一键安装。</div><div class="empty-actions"><button class="btn btn-primary btn-sm" type="button" onclick="appState.showCreateTunnel()">创建第一条隧道</button><a class="btn btn-secondary btn-sm" href="/docs" target="_blank" rel="noopener">查看使用文档</a></div></div></td></tr>';
         return;
       }
       tbody.innerHTML = tunnels.map(t => {
@@ -1137,26 +1458,29 @@ const appState = {
           : (online
               ? '<span class="badge badge-success"><span class="dot dot-success"></span>在线</span>'
               : '<span class="badge badge-muted"><span class="dot dot-muted"></span>离线</span>');
+        const up = this.fmtBytes(Number(t.traffic_up) || 0);
+        const down = this.fmtBytes(Number(t.traffic_down) || 0);
         return '<tr>' +
-          '<td><div class="cell-main">' + this.escapeHtml(t.name || '-') + '</div>' +
+          '<td data-label="隧道"><div class="cell-main">' + this.escapeHtml(t.name || '-') + '</div>' +
             '<div class="cell-sub">#' + this.escapeHtml(t.tunnel_id ?? t.id ?? '-') +
               (t.custom_domain ? ' · ' + this.escapeHtml(t.custom_domain) : '') +
               (t.proxy_protocol ? ' · Proxy Protocol ' + this.escapeHtml(String(t.proxy_protocol).toUpperCase()) : '') +
               (t.backup_node_id ? ' · 备用 ' + this.escapeHtml(t.backup_node_name || t.backup_node_id) : '') + '</div></td>' +
-          '<td><span class="type-tag">' + this.escapeHtml((t.type || '-').toUpperCase()) + '</span></td>' +
-          '<td><span class="mono">' + this.escapeHtml((t.local_ip || '127.0.0.1') + ':' + (t.local_port ?? '')) + '</span></td>' +
-          '<td class="mono">' + (t.remote_port ?? '-') + '</td>' +
-          '<td>' + this.escapeHtml(t.node_host ? (t.node_host + (t.node_port ? ':' + t.node_port : '')) : (t.node_name || t.node || '自动')) + '</td>' +
-          '<td>' + status + '</td>' +
-          '<td><div class="btn-group">' +
-            '<button class="btn btn-ghost btn-xs" onclick="appState.showConfig(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">配置</button>' +
-            '<button class="btn btn-ghost btn-xs" onclick="appState.editTunnel(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">编辑</button>' +
-            '<button class="btn btn-danger btn-xs" onclick="appState.confirmDeleteTunnel(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">删除</button>' +
+          '<td data-label="类型"><span class="type-tag">' + this.escapeHtml((t.type || '-').toUpperCase()) + '</span></td>' +
+          '<td data-label="本地地址"><span class="mono">' + this.escapeHtml((t.local_ip || '127.0.0.1') + ':' + (t.local_port ?? '')) + '</span></td>' +
+          '<td data-label="远程端口" class="mono">' + (t.remote_port ?? '-') + '</td>' +
+          '<td data-label="节点">' + this.escapeHtml(t.node_host ? (t.node_host + (t.node_port ? ':' + t.node_port : '')) : (t.node_name || t.node || '自动')) + '</td>' +
+          '<td data-label="累计流量"><span class="traffic-pair" title="上行 / 下行累计"><span>↑ ' + up + '</span><span>↓ ' + down + '</span></span></td>' +
+          '<td data-label="状态">' + status + '</td>' +
+          '<td data-label="操作"><div class="btn-group row-actions">' +
+            '<button class="btn btn-ghost btn-xs" type="button" onclick="appState.showConfig(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">配置</button>' +
+            '<button class="btn btn-ghost btn-xs" type="button" onclick="appState.editTunnel(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">编辑</button>' +
+            '<button class="btn btn-danger btn-xs" type="button" onclick="appState.confirmDeleteTunnel(\'' + this.escapeHtml(t.tunnel_id ?? t.id) + '\')">删除</button>' +
           '</div></td>' +
         '</tr>';
       }).join('');
     } catch (e) {
-      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><div class="empty-text">加载失败，请稍后重试</div></div></td></tr>';
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="8"><div class="empty-state"><div class="empty-text">隧道列表加载失败</div><div class="empty-sub">请检查网络后重试。</div><div class="empty-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="appState.loadTunnels()">重新加载</button></div></div></td></tr>';
     }
   },
 
@@ -1257,7 +1581,7 @@ const appState = {
           n.bandwidth_mbps ? '带宽 ' + n.bandwidth_mbps + ' Mbps' : '',
           '客户端 ' + (st.client_count ?? 0),
           '允许端口 ' + (n.allowed_ports || '不限'),
-          n.heartbeat_age != null ? '心跳 ' + n.heartbeat_age + ' 秒前' : '',
+          n.heartbeat_age != null ? '心跳 ' + this.fmtAgo(n.heartbeat_age) : '',
         ].filter(Boolean).join(' · ');
         this._nodeOptionsCache[String(n.node_id)] = n;
         return {
@@ -1284,11 +1608,11 @@ const appState = {
         { value: 'http', label: 'HTTP', desc: '通过域名访问，适合网站、Web 服务' },
         { value: 'https', label: 'HTTPS', desc: '通过域名访问并启用 TLS，适合 HTTPS 服务' }] },
       { name: 'local_ip', label: '本地地址', placeholder: '127.0.0.1', value: '127.0.0.1' },
-      { name: 'local_port', label: '本地端口', placeholder: '例如 80', type: 'number', required: true },
-      { name: 'remote_port', label: '远程端口（留空自动分配）', placeholder: '留空自动分配', type: 'number' },
+      { name: 'local_port', label: '本地端口', placeholder: '例如 80', type: 'number', integer: true, min: 1, max: 65535, required: true },
+      { name: 'remote_port', label: '远程端口（留空自动分配）', placeholder: '留空自动分配', type: 'number', integer: true, min: 1, max: 65535 },
       { name: 'node_id', label: '节点', type: 'picker', options: nodes, required: nodes.length > 0, placeholder: nodes.length ? '点击选择节点' : '暂无可用节点',
         summary: (v) => this._nodeSummaryText(v) },
-      { name: 'custom_domain', label: '自定义域名（仅 HTTP/HTTPS，可选）', placeholder: '例如 app.example.com' },
+      { name: 'custom_domain', label: '自定义域名', placeholder: '例如 app.example.com', showWhen: { field: 'type', values: ['http', 'https'] }, hint: '仅 HTTP/HTTPS 隧道可用。域名需先在 DNS 中解析到节点。' },
       { name: 'proxy_protocol', label: 'Proxy Protocol（真实访客 IP）', type: 'select', value: '', options: [
         { value: '', label: '不启用' }, { value: 'v1', label: 'v1' }, { value: 'v2', label: 'v2' }],
         showWhen: { field: 'type', values: ['tcp', 'udp', 'https'] },
@@ -1334,7 +1658,8 @@ const appState = {
       const tn = tunnels.find(x => String(x.tunnel_id ?? x.id) === String(id));
       if (!tn) { this.showToast('未找到隧道', 'error'); return; }
       const nodes = await this.nodeOptions();
-      nodes.forEach(o => { if (String(o.value) === String(tn.node_id)) o.selected = true; });
+      const currentNode = String(tn.node_id || 'auto');
+      const nodeChoices = [{ value: 'auto', label: '自动选择', desc: '由面板从可用节点中自动分配', badge: '推荐' }].concat(nodes);
       const currentType = ['tcp', 'udp', 'http', 'https'].includes(String(tn.type || '').toLowerCase())
         ? String(tn.type).toLowerCase() : 'tcp';
       const backupOptions = [{ value: '', label: '不启用（不自动回源）' }].concat(
@@ -1345,11 +1670,11 @@ const appState = {
           { value: 'tcp', label: 'TCP' }, { value: 'udp', label: 'UDP' },
           { value: 'http', label: 'HTTP' }, { value: 'https', label: 'HTTPS' }] },
         { name: 'local_ip', label: '本地地址', value: tn.local_ip || '127.0.0.1' },
-        { name: 'local_port', label: '本地端口', type: 'number', value: tn.local_port || '' },
-        { name: 'remote_port', label: '远程端口', type: 'number', value: tn.remote_port || '' },
-        { name: 'node_id', label: '节点', type: 'select', options: nodes,
+        { name: 'local_port', label: '本地端口', type: 'number', integer: true, min: 1, max: 65535, required: true, value: tn.local_port || '' },
+        { name: 'remote_port', label: '远程端口', type: 'number', integer: true, min: 1, max: 65535, required: true, value: tn.remote_port || '' },
+        { name: 'node_id', label: '节点', type: 'picker', value: currentNode, options: nodeChoices,
           summary: (v) => this._nodeSummaryText(v) },
-        { name: 'custom_domain', label: '自定义域名（仅 HTTP/HTTPS，可选）', value: tn.custom_domain || '' },
+        { name: 'custom_domain', label: '自定义域名', value: tn.custom_domain || '', showWhen: { field: 'type', values: ['http', 'https'] }, hint: '仅 HTTP/HTTPS 隧道可用。域名需先在 DNS 中解析到节点。' },
         { name: 'proxy_protocol', label: 'Proxy Protocol（真实访客 IP）', type: 'select',
           value: ['v1', 'v2'].includes(String(tn.proxy_protocol || '').toLowerCase()) ? String(tn.proxy_protocol).toLowerCase() : '',
           options: [
@@ -1408,7 +1733,7 @@ const appState = {
 
   showConfig(id) {
     document.getElementById('configContent').textContent = '加载中...';
-    document.getElementById('configModal').classList.add('open');
+    this.openOverlay('configModal', '.modal-close');
     this.tunnelToConfig = id;
     const metaExtra = document.getElementById('configMetaExtra');
     const backupInfo = document.getElementById('configBackupInfo');
@@ -1465,7 +1790,7 @@ const appState = {
   },
 
   closeConfig() {
-    document.getElementById('configModal').classList.remove('open');
+    this.closeOverlay('configModal');
     this.tunnelToConfig = null;
   },
 
@@ -1507,7 +1832,7 @@ const appState = {
           '<div class="empty-text">暂无节点</div>' +
           '<div class="empty-sub">节点未出现？在节点服务器上执行 <span class="mono">curl -m 5 ' + this.escapeHtml(location.origin) + '/api/nodes</span>：' +
           '返回 <span class="mono">{"error":"未登录"}</span> 说明网络已通；超时或拒绝 → 面板需以 0.0.0.0 监听并放行 3592 端口。</div>' +
-          '<a class="btn btn-secondary btn-sm" href="#" data-goto="tunnels" data-goto-nav>创建隧道</a></div>';
+          '<div class="empty-actions"><button class="btn btn-secondary btn-sm" type="button" onclick="appState.loadNodes()">重新检查节点</button><a class="btn btn-ghost btn-sm" href="/docs" target="_blank" rel="noopener">查看接入文档</a></div></div>';
         return;
       }
       await this._patchNodeCards(grid, nodes, (n) => {
@@ -1535,7 +1860,7 @@ const appState = {
           ['上行', this.fmtSpeed(s.upload_speed)],
           ['允许端口', n.allowed_ports || '不限'],
           ['有效期', n.expires_at ? (String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '')) : '长期'],
-          ['心跳', n.heartbeat_age != null ? n.heartbeat_age + ' 秒前' : '-'],
+          ['心跳', n.heartbeat_age != null ? this.fmtAgo(n.heartbeat_age) : '-'],
         ];
         return '<div class="node-card__top"><div>' +
             '<div class="node-name">' + this.escapeHtml(n.name || 'Node #' + n.id) + '</div>' +
@@ -2082,8 +2407,8 @@ const appState = {
       ? '<p class="note" style="color:var(--err);">驳回原因：' + this.escapeHtml(data.verify_note) + '</p>'
       : '';
     box.innerHTML = '<p class="card-sub">提交姓名与身份证号后自动核验一致性；未配置核验接口时转人工审核，仅保存脱敏信息。</p>' + note +
-      '<div class="input-group"><input class="form-input" id="realnameName" placeholder="真实姓名" maxlength="30"></div>' +
-      '<div class="input-group" style="margin-top:8px;"><input class="form-input" id="realnameId" placeholder="18 位身份证号" maxlength="18"></div>' +
+      '<div class="input-group"><input class="form-input" id="realnameName" aria-label="真实姓名" placeholder="真实姓名" maxlength="30"></div>' +
+      '<div class="input-group" style="margin-top:8px;"><input class="form-input" id="realnameId" aria-label="18 位身份证号" placeholder="18 位身份证号" maxlength="18"></div>' +
       '<button class="btn btn-primary" style="margin-top:10px;" onclick="appState.submitRealname()">提交实名认证</button>';
   },
 
@@ -2268,16 +2593,12 @@ const appState = {
     const btn = document.getElementById('otpSubmitBtn');
     btn.disabled = false;
     btn.textContent = '验证';
-    document.getElementById('otpModal').classList.add('open');
-    setTimeout(() => {
-      const f = document.querySelector('#otpBoxes .otp-box');
-      if (f) f.focus();
-    }, 60);
+    this.openOverlay('otpModal', '.otp-box');
     this.otpCountdown(60);
   },
 
   closeOtp() {
-    document.getElementById('otpModal').classList.remove('open');
+    this.closeOverlay('otpModal');
     if (this._otpTimer) { clearInterval(this._otpTimer); this._otpTimer = null; }
     this._otpRun = null;
   },
@@ -2380,6 +2701,7 @@ const appState = {
       const on = t.dataset.tab === tabId;
       t.classList.toggle('active', on);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
     });
     document.querySelectorAll('.tab-content[id^="tab-admin"]').forEach(t =>
       t.classList.toggle('active', t.id === 'tab-' + tabId));
@@ -2813,7 +3135,7 @@ const appState = {
           ['内存占用', this._nodeMem(n).toFixed(2) + '%'],
           ['允许端口', n.allowed_ports || '不限'],
           ['有效期', n.expires_at ? (String(n.expires_at).slice(0, 10) + (this._nodeExpired(n) ? '（已过期）' : '')) : '长期'],
-          ['心跳', n.heartbeat_age != null ? n.heartbeat_age + ' 秒前' : '-'],
+          ['心跳', n.heartbeat_age != null ? this.fmtAgo(n.heartbeat_age) : '-'],
         ];
         let actions;
         if (audit === 'pending') {
@@ -2979,8 +3301,11 @@ const appState = {
   // —— 流量监控 ——
   setTrafficRange(h) {
     this.trafficRange = h;
-    document.querySelectorAll('.tr-btn').forEach(b =>
-      b.classList.toggle('active', Number(b.dataset.hours) === h));
+    document.querySelectorAll('.tr-btn[data-hours]').forEach(b => {
+      const on = Number(b.dataset.hours) === h;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     this.loadTraffic();
   },
 
@@ -3015,8 +3340,11 @@ const appState = {
 
   setUserTrafficRange(h) {
     this.userTrafficRange = h;
-    document.querySelectorAll('[data-uthours]').forEach(b =>
-      b.classList.toggle('active', Number(b.dataset.uthours) === h));
+    document.querySelectorAll('[data-uthours]').forEach(b => {
+      const on = Number(b.dataset.uthours) === h;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     this.loadUserTraffic(h);
   },
 
@@ -3028,10 +3356,11 @@ const appState = {
       const data = await this.api('GET', '/api/stats/user-traffic?hours=' + h);
       const pts = data.points || [];
       if (pts.length < 2) {
-        wrap.innerHTML = '<div class="empty-state"><div class="empty-text">暂无流量数据 — 节点心跳到达后这里会出现曲线</div></div>';
+        wrap.innerHTML = '<div class="empty-state"><div class="empty-text">还没有流量曲线</div><div class="empty-sub">节点心跳到达后，这里会出现上下行曲线</div></div>';
         return;
       }
-      const W = 900, H = 240, PADL = 52, PADR = 14, PADT = 14, PADB = 26;
+      const W = Math.max(300, Math.round(wrap.clientWidth || 0)), H = W < 520 ? 220 : 240,
+        PADL = W < 520 ? 46 : 52, PADR = 14, PADT = 14, PADB = 26;
       const iw = W - PADL - PADR, ih = H - PADT - PADB;
       const maxV = Math.max(1, ...pts.map(p => Math.max(p.up, p.down))) * 1.12;
       const X = i => PADL + (iw * i) / Math.max(1, pts.length - 1);
@@ -3041,17 +3370,21 @@ const appState = {
       const area = upPath + 'L' + X(pts.length - 1) + ',' + (PADT + ih) + 'L' + PADL + ',' + (PADT + ih) + 'Z';
       const gridY = [0.25, 0.5, 0.75].map(k => PADT + ih * k);
       const grid = gridY.map(y => '<line class="grid-line" x1="' + PADL + '" y1="' + y + '" x2="' + (W - PADR) + '" y2="' + y + '"/>').join('');
-      const gridLbl = gridY.map((y, i) => '<text class="axis-label" x="' + (PADL - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + this.fmtBytes(maxV * (1 - [0.25, 0.5, 0.75][i])) + '</text>').join('');
+      const gridLbl = gridY.map((y, i) => '<text class="axis-label axis-y" x="' + (PADL - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + this.fmtBytes(maxV * (1 - [0.25, 0.5, 0.75][i])) + '</text>').join('');
       let xLbl = '';
       const n = Math.min(5, pts.length);
       const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, n - 1)));
+      let lastLabelX = -Infinity;
       pts.forEach((p, i) => {
-        if (i % step === 0 || i === pts.length - 1) {
-          const d = new Date(p.t);
-          const lab = h >= 168 ? (d.getMonth() + 1) + '/' + d.getDate()
-            : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-          xLbl += '<text class="axis-label" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + lab + '</text>';
-        }
+        if (i % step !== 0 && i !== pts.length - 1) return;
+        const x = X(i);
+        if (i > 0 && x - lastLabelX < 46) return;
+        lastLabelX = x;
+        const d = new Date(p.t);
+        const lab = h >= 168 ? (d.getMonth() + 1) + '/' + d.getDate()
+          : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        const anchor = i === 0 ? 'start' : (i === pts.length - 1 ? 'end' : 'middle');
+        xLbl += '<text class="axis-label axis-x" x="' + x + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + lab + '</text>';
       });
       wrap.innerHTML =
         '<div class="traffic-legend" style="margin-bottom:6px;">' +
@@ -3075,7 +3408,7 @@ const appState = {
     try {
       const data = await this.api('GET', '/api/stats/traffic?hours=' + this.trafficRange);
       const pts = data.points || [];
-      const sig = this.trafficRange + '|' + JSON.stringify(pts);
+      const sig = this.trafficRange + '|' + Math.round(wrap.clientWidth || 0) + '|' + JSON.stringify(pts);
       if (sig === this._trafficSig) return;
       this._trafficSig = sig;
       this._trafficPts = pts;
@@ -3093,7 +3426,8 @@ const appState = {
         setSummary(null);
         return;
       }
-      const W = 800, H = 260, PADL = 56, PADR = 16, PADT = 14, PADB = 26;
+      const W = Math.max(300, Math.round(wrap.clientWidth || 0)), H = W < 520 ? 220 : 260,
+        PADL = W < 520 ? 46 : 56, PADR = 16, PADT = 14, PADB = 26;
       const iw = W - PADL - PADR, ih = H - PADT - PADB;
       const maxV = Math.max(1, ...pts.map(p => Math.max(p.up, p.down))) * 1.12;
       const X = i => PADL + (iw * i) / Math.max(1, pts.length - 1);
@@ -3111,23 +3445,24 @@ const appState = {
         '<line class="grid-line" x1="' + PADL + '" y1="' + y + '" x2="' + (W - PADR) + '" y2="' + y + '"/>').join('');
       const gridLbl = gridY.map((y, i) => {
         const v = maxV * (1 - [0.25, 0.5, 0.75][i]);
-        return '<text class="axis-label" x="' + (PADL - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + this.fmtAxis(v) + '</text>';
+        return '<text class="axis-label axis-y" x="' + (PADL - 8) + '" y="' + (y + 3) + '" text-anchor="end">' + this.fmtAxis(v) + '</text>';
       }).join('');
       let xLbl = '';
       {
         const n = Math.min(5, pts.length);
         const step = Math.max(1, Math.floor((pts.length - 1) / Math.max(1, n - 1)));
-        let lastLab = -999;
+        let lastLabelX = -Infinity;
         pts.forEach((p, i) => {
-          const isLast = i === pts.length - 1;
-          if ((i % step === 0 && (!isLast || i - lastLab >= Math.ceil(step / 2))) || (isLast && i - lastLab >= Math.ceil(step / 2))) {
-            lastLab = i;
-            const d = new Date(p.t);
-            const lab = this.trafficRange >= 168
-              ? (d.getMonth() + 1) + '/' + d.getDate()
-              : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-            xLbl += '<text class="axis-label" x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + lab + '</text>';
-          }
+          if (i % step !== 0 && i !== pts.length - 1) return;
+          const x = X(i);
+          if (i > 0 && x - lastLabelX < 46) return;
+          lastLabelX = x;
+          const d = new Date(p.t);
+          const lab = this.trafficRange >= 168
+            ? (d.getMonth() + 1) + '/' + d.getDate()
+            : String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+          const anchor = i === 0 ? 'start' : (i === pts.length - 1 ? 'end' : 'middle');
+          xLbl += '<text class="axis-label axis-x" x="' + x + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + lab + '</text>';
         });
       }
 

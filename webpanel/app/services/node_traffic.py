@@ -26,9 +26,9 @@ class TrafficMixin:
                 if not isinstance(item, dict):
                     continue
                 try:
-                    up = max(0, int(item.get("up") or 0))
-                    down = max(0, int(item.get("down") or 0))
-                except (TypeError, ValueError):
+                    up = max(0, min(int(item.get("up") or 0), 10 ** 15))
+                    down = max(0, min(int(item.get("down") or 0), 10 ** 15))
+                except (TypeError, ValueError, OverflowError):
                     break
                 db.execute(
                     "UPDATE tunnels SET traffic_up = ?, traffic_down = ? WHERE tunnel_id = ?",

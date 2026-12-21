@@ -195,7 +195,8 @@ def _failover_tunnels():
         rows = db.fetchall(
             "SELECT tunnel_id, node_id, backup_node_id, type, custom_domain "
             "FROM tunnels WHERE backup_node_id IS NOT NULL AND backup_node_id != '' "
-            "AND custom_domain IS NOT NULL AND custom_domain != ''")
+            "AND custom_domain IS NOT NULL AND custom_domain != '' "
+            "AND COALESCE(disabled, 0) = 0")
     except Exception:  # noqa: BLE001 - 数据库异常不能拖垮后台线程
         return []
     out = []
@@ -270,7 +271,7 @@ def recover_tunnels(tunnel_ids):
     if not ids:
         return []
     with _lock:
-        states = {tid: _state.pop(tid, None) for tid in ids}
+        states = {tid: dict(_state.get(tid) or {}) for tid in ids}
     nodes = _nodes_map()
     now = time.time()
     results = []
@@ -299,6 +300,8 @@ def recover_tunnels(tunnel_ids):
             continue
         if state.get("last_ip") == desired_ip and state.get("active_node") == primary_id:
             continue
+        with _lock:
+            _state.pop(tunnel_id, None)
         try:
             ok, message = cloudflare_ensure_a_record(domain, desired_ip)
         except Exception as exc:  # noqa: BLE001
@@ -313,11 +316,17 @@ def recover_tunnels(tunnel_ids):
 
 
 def evaluate_once():
-    """执行一轮回源判定；返回本轮各隧道的状态快照列表。"""
+    """执行一轮回源判定；返回本轮各隧道的状态快照列表。
+
+    锁只保护内存状态读写；Cloudflare API 调用全部在锁外执行，
+    避免网络慢/失败时阻塞 forget_tunnel / get_status 等请求线程。
+    """
     tunnels = _failover_tunnels()
     nodes = _nodes_map()
     now = time.time()
-    results = []
+    order = []
+    snapshots = {}
+    plan = []  # (tunnel_id, domain, desired_ip, active_node)
     with _lock:
         active_ids = set()
         for tunnel in tunnels:
@@ -325,6 +334,7 @@ def evaluate_once():
             if not tunnel_id:
                 continue
             active_ids.add(tunnel_id)
+            order.append(tunnel_id)
             domain = str(tunnel.get("custom_domain") or "").strip()
             primary_id = str(tunnel.get("node_id") or "")
             backup_id = str(tunnel.get("backup_node_id") or "")
@@ -355,12 +365,12 @@ def evaluate_once():
             state["backup_online"] = backup_online
             state["backup_missing"] = bool(backup_id) and backup is None
 
-            def _record_error(message):
+            def _record_error(message, state=state, domain=domain, tunnel_id=tunnel_id):
                 state["last_error"] = message
                 if state.get("_skip_logged") != message:
                     print("[failover] 跳过 %s：%s" % (domain, message))
                     state["_skip_logged"] = message
-                results.append({k: v for k, v in state.items() if not k.startswith("_")})
+                snapshots[tunnel_id] = {k: v for k, v in state.items() if not k.startswith("_")}
 
             if not primary:
                 _record_error("主节点不存在，跳过（保留现有 DNS 记录）")
@@ -394,31 +404,41 @@ def evaluate_once():
                 state["last_ip"] = None
                 state["active_node"] = None
             state["_skip_logged"] = None
-            if state.get("last_ip") != desired_ip:
-                try:
-                    ok, message = cloudflare_ensure_a_record(domain, desired_ip)
-                except Exception as exc:  # noqa: BLE001 - 单个域名失败不能中断其他隧道
-                    ok, message = False, str(exc)
-                if ok:
-                    state["last_ip"] = desired_ip
-                    state["active_node"] = active_node
-                    state["last_error"] = ""
-                    state["updated_at"] = int(time.time())
-                    print("[failover] %s -> %s（节点 %s）：%s" % (
-                        domain, desired_ip, active_node, message))
-                else:
-                    state["last_error"] = message
-                    state["updated_at"] = int(time.time())
-                    print("[!] failover %s -> %s 失败: %s" % (domain, desired_ip, message))
-            else:
+            if state.get("last_ip") == desired_ip:
                 state["active_node"] = active_node
                 state["last_error"] = ""
-            results.append({k: v for k, v in state.items() if not k.startswith("_")})
+                snapshots[tunnel_id] = {k: v for k, v in state.items() if not k.startswith("_")}
+            else:
+                plan.append((tunnel_id, domain, desired_ip, active_node))
 
         # 清理已删除/已取消备用节点的内存状态
         for stale in [key for key in _state if key not in active_ids]:
             _state.pop(stale, None)
-    return results
+
+    # 网络调用在锁外执行
+    for tunnel_id, domain, desired_ip, active_node in plan:
+        try:
+            ok, message = cloudflare_ensure_a_record(domain, desired_ip)
+        except Exception as exc:  # noqa: BLE001 - 单个域名失败不能中断其他隧道
+            ok, message = False, str(exc)
+        with _lock:
+            state = _state.get(tunnel_id)
+            if state is None or state.get("domain") != domain:
+                continue  # 期间隧道被删除或改了域名，丢弃本次结果
+            if ok:
+                state["last_ip"] = desired_ip
+                state["active_node"] = active_node
+                state["last_error"] = ""
+                state["updated_at"] = int(time.time())
+                print("[failover] %s -> %s（节点 %s）：%s" % (
+                    domain, desired_ip, active_node, message))
+            else:
+                state["last_error"] = message
+                state["updated_at"] = int(time.time())
+                print("[!] failover %s -> %s 失败: %s" % (domain, desired_ip, message))
+            snapshots[tunnel_id] = {k: v for k, v in state.items() if not k.startswith("_")}
+
+    return [snapshots[tid] for tid in order if tid in snapshots]
 
 
 def get_status():
