@@ -222,8 +222,13 @@ def _same_origin():
         except ValueError:
             return False
     referer = request.headers.get("Referer")
-    if referer and not referer.startswith(request.host_url):
-        return False
+    if referer:
+        # 只比较主机（含端口），不要求协议一致：反代 HTTPS/HTTP 切换时 Referer 的 scheme 可能不同
+        try:
+            if urlparse(referer).netloc.lower() != request.host.lower():
+                return False
+        except ValueError:
+            return False
     return True
 
 
