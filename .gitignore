@@ -67,3 +67,7 @@ _trash/
 
 # local diagnostic with hardcoded credentials
 服务端/test_mysql.py
+
+# 本地环境配置（示例见 webpanel/.env.example）
+.env
+服务端/.env
