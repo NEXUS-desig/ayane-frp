@@ -1,5 +1,8 @@
 # 面板加密与防护部署（HTTPS + Nginx）
 
+> **更新（2026-12-26）**：生产环境已按需求关闭面板 HTTPS，`3592` 端口改为纯 HTTP 反向代理（见 `deploy/nginx/ayane-frp.conf`）。
+> 本文档仅作为可选的 HTTPS 部署方案保留；另外 `app/security.py` 的同源校验已改为只比对 Host（忽略 scheme），避免反代 HTTPS/HTTP 切换时误报「请求来源不合法」。
+
 面板自身只讲 HTTP。生产环境建议在前面加一层 Nginx 做 **TLS 终止 + 安全头 + 限速**，
 面板（waitress）收缩到 `127.0.0.1:3593`，公网只暴露 `https://<域名>:3592`。
 
