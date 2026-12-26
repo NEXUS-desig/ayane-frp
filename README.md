@@ -122,3 +122,7 @@ SMTP_SSL=1
 ## 历史说明
 
 2026-11 完成重构与二次改版：唯一后端为 `webpanel/server.py`（早期脚本指向的 `app.py` 不存在）；死代码（Node/FastAPI 后端、旧模板、测试脚本）已归档在 `_trash/`，确认无用后可整目录删除。
+
+## 开源协议
+
+本项目以 [Apache License 2.0](LICENSE) 开源，Copyright (c) 2026 NEXUS-desig。
